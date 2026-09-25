@@ -1,0 +1,38 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: studentbus_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: studentbus
+      POSTGRES_USER: studentbus
+      POSTGRES_PASSWORD: StudentBus2024!
+    ports:
+      - "5433:5432"
+    volumes:
+      - studentbus_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studentbus"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./src/StudentBusApp.Api
+      dockerfile: Dockerfile
+    container_name: studentbus_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=studentbus;Username=studentbus;Password=StudentBus2024!"
+    ports:
+      - "8080:8080"
+
+volumes:
+  studentbus_pg_data:
