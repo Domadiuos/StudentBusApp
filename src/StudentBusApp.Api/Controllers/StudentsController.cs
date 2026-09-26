@@ -4,6 +4,7 @@ using StudentBusApp.Api.Data;
 using StudentBusApp.Api.DTOs;
 using StudentBusApp.Api.Models;
 using StudentBusApp.Api.Services;
+using System.Net;
 
 namespace StudentBusApp.Api.Controllers;
 
@@ -13,11 +14,13 @@ public class StudentsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IQrTokenService _qr;
+    private readonly IQrImageService _qrImage;
 
-    public StudentsController(AppDbContext db, IQrTokenService qr)
+    public StudentsController(AppDbContext db, IQrTokenService qr, IQrImageService qrImage)
     {
         _db = db;
         _qr = qr;
+        _qrImage = qrImage;
     }
 
     [HttpGet]
@@ -96,5 +99,60 @@ public class StudentsController : ControllerBase
         student.Active = false;
         await _db.SaveChangesAsync();
         return NoContent();
+    }
+
+    // Raw QR code as a PNG image, generated from the student's current
+    // QrToken. Re-issuing the token (reissue-qr) invalidates any
+    // previously printed/downloaded image for this student.
+    [HttpGet("{id:int}/qr-image")]
+    public async Task<IActionResult> GetQrImage(int id)
+    {
+        var student = await _db.Students.FindAsync(id);
+        if (student is null) return NotFound();
+
+        var png = _qrImage.GeneratePng(student.QrToken);
+        return File(png, "image/png");
+    }
+
+    // Printable "Student Bus ID" page: name, student code, and the QR
+    // image embedded inline (no separate image request needed to print).
+    [HttpGet("{id:int}/id-card")]
+    public async Task<IActionResult> GetIdCard(int id)
+    {
+        var student = await _db.Students.FindAsync(id);
+        if (student is null) return NotFound();
+
+        var png = _qrImage.GeneratePng(student.QrToken);
+        var base64 = Convert.ToBase64String(png);
+        var safeName = WebUtility.HtmlEncode(student.FullName);
+        var safeGrade = WebUtility.HtmlEncode(student.Grade);
+        var safeClass = WebUtility.HtmlEncode(student.Class);
+
+        var html = $$"""
+        <!DOCTYPE html>
+        <html><head><meta charset="UTF-8" />
+        <title>Student Bus ID — {{safeName}}</title>
+        <style>
+          body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; display:flex; justify-content:center; padding:24px; background:#f1f5f9; }
+          .card { width: 320px; border: 2px solid #1e293b; border-radius: 16px; padding: 20px; text-align:center; background:white; }
+          .card h2 { margin: 0 0 4px; font-size: 1.1rem; color:#334155; }
+          .card .name { font-size: 1.4rem; font-weight: 700; margin: 8px 0; }
+          .card .meta { color:#64748b; font-size:0.9rem; margin-bottom: 12px; }
+          .card img { width: 220px; height: 220px; }
+          .card .code { font-family: monospace; font-size: 1rem; margin-top: 10px; letter-spacing: 1px; }
+          @media print { body { background: white; } .card { border: 1px solid #000; } }
+        </style></head>
+        <body>
+          <div class="card">
+            <h2>Student Bus ID</h2>
+            <div class="name">{{safeName}}</div>
+            <div class="meta">Grade {{safeGrade}} — Class {{safeClass}}</div>
+            <img src="data:image/png;base64,{{base64}}" alt="QR code" />
+            <div class="code">{{student.StudentCode}}</div>
+          </div>
+        </body></html>
+        """;
+
+        return Content(html, "text/html");
     }
 }
