@@ -15,12 +15,14 @@ public class StudentsController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IQrTokenService _qr;
     private readonly IQrImageService _qrImage;
+    private readonly IStudentExcelParser _excelParser;
 
-    public StudentsController(AppDbContext db, IQrTokenService qr, IQrImageService qrImage)
+    public StudentsController(AppDbContext db, IQrTokenService qr, IQrImageService qrImage, IStudentExcelParser excelParser)
     {
         _db = db;
         _qr = qr;
         _qrImage = qrImage;
+        _excelParser = excelParser;
     }
 
     [HttpGet]
@@ -154,5 +156,69 @@ public class StudentsController : ControllerBase
         """;
 
         return Content(html, "text/html");
+    }
+
+    // Bulk-create students from a school Excel sheet (e.g. قوائم_الصف_الاول.xlsx).
+    // "grade" is supplied by the caller since it isn't reliably present inside
+    // the sheet itself (one file per grade in practice). Skips a row whose
+    // FullName+Class already exists (active) so the same file can be
+    // re-uploaded safely without creating duplicates.
+    [HttpPost("import")]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ImportSummary>> Import([FromForm] string grade, IFormFile file)
+    {
+        if (string.IsNullOrWhiteSpace(grade))
+            return BadRequest("grade is required (e.g. \"الصف الأول\").");
+        if (file is null || file.Length == 0)
+            return BadRequest("file is required.");
+
+        List<ParsedStudentRow> rows;
+        var warnings = new List<string>();
+        await using (var stream = file.OpenReadStream())
+        {
+            try
+            {
+                rows = _excelParser.Parse(stream, out warnings);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest($"Could not read the Excel file: {ex.Message}");
+            }
+        }
+
+        var created = new List<ImportedStudent>();
+        var skipped = 0;
+
+        foreach (var row in rows)
+        {
+            var alreadyExists = await _db.Students.AnyAsync(s =>
+                s.FullName == row.FullName && s.Class == row.Class && s.Active);
+            if (alreadyExists)
+            {
+                skipped++;
+                continue;
+            }
+
+            var student = new Student
+            {
+                FullName = row.FullName,
+                Grade = grade,
+                Class = row.Class,
+                Section = row.Section,
+                StudentCode = _qr.GenerateStudentCode(),
+                QrToken = _qr.GenerateToken(),
+                Active = true
+            };
+
+            for (var attempt = 0; attempt < 5 && await _db.Students.AnyAsync(s => s.StudentCode == student.StudentCode); attempt++)
+                student.StudentCode = _qr.GenerateStudentCode();
+
+            _db.Students.Add(student);
+            await _db.SaveChangesAsync(); // per-row, so one bad row can't roll back the whole batch
+
+            created.Add(new ImportedStudent(row.RowNumber, student.Id, student.FullName, student.StudentCode, student.QrToken));
+        }
+
+        return Ok(new ImportSummary(rows.Count, created.Count, skipped, warnings, created));
     }
 }
