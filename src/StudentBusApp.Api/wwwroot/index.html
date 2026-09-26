@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Student Bus — Supervisor Scan</title>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root {
+    --allowed: #16a34a;
+    --denied: #dc2626;
+    --override: #d97706;
+    --bg: #0f172a;
+    --card: #1e293b;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+  }
+  .card {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 20px;
+    width: 100%;
+    max-width: 420px;
+    margin-top: 12px;
+  }
+  h1 { font-size: 1.1rem; margin: 0 0 16px; }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 4px; }
+  input, select {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background: #0f172a;
+    color: var(--text);
+    font-size: 1rem;
+  }
+  button {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    background: #2563eb;
+    color: white;
+    font-size: 1rem;
+    font-weight: 600;
+    margin-top: 16px;
+    cursor: pointer;
+  }
+  button:disabled { background: #475569; cursor: not-allowed; }
+  button.secondary { background: #334155; }
+  #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-top: 12px; }
+  .result {
+    margin-top: 16px;
+    padding: 16px;
+    border-radius: 8px;
+    text-align: center;
+  }
+  .result.allowed { background: rgba(22,163,74,0.15); border: 2px solid var(--allowed); }
+  .result.denied { background: rgba(220,38,38,0.15); border: 2px solid var(--denied); }
+  .result.overrideallowed { background: rgba(217,119,6,0.15); border: 2px solid var(--override); }
+  .result .verdict { font-size: 1.3rem; font-weight: 700; margin-bottom: 4px; }
+  .result .detail { font-size: 0.9rem; color: var(--muted); }
+  .error { color: var(--denied); font-size: 0.85rem; margin-top: 8px; }
+  .hidden { display: none !important; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 420px; }
+  .topbar span { font-size: 0.85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>🚌 Student Bus Scan</h1>
+  <span id="whoami"></span>
+</div>
+
+<!-- LOGIN SCREEN -->
+<div class="card" id="loginCard">
+  <label>Username</label>
+  <input id="loginUsername" type="text" autocomplete="username" />
+  <label>Password</label>
+  <input id="loginPassword" type="password" autocomplete="current-password" />
+  <button id="loginBtn">Login</button>
+  <div class="error hidden" id="loginError"></div>
+</div>
+
+<!-- TRIP SELECTION + SCAN SCREEN -->
+<div class="card hidden" id="scanCard">
+  <label>Today's trip</label>
+  <select id="tripSelect"></select>
+  <button id="refreshTripsBtn" class="secondary">Refresh trips</button>
+
+  <button id="startScanBtn">Start Camera</button>
+  <button id="stopScanBtn" class="secondary hidden">Stop Camera</button>
+  <div id="reader" class="hidden"></div>
+
+  <div id="resultBox" class="result hidden">
+    <div class="verdict" id="resultVerdict"></div>
+    <div class="detail" id="resultDetail"></div>
+    <button id="overrideBtn" class="hidden" style="background:var(--override)">Override — allow anyway</button>
+    <button id="scanNextBtn" class="secondary hidden">Scan next student</button>
+  </div>
+
+  <button id="logoutBtn" class="secondary">Logout</button>
+</div>
+
+<script>
+const API = ""; // same origin
+
+let supervisorId = localStorage.getItem("supervisorId");
+let supervisorName = localStorage.getItem("supervisorName");
+let html5QrCode = null;
+let lastBoardingEventId = null;
+
+const $ = (id) => document.getElementById(id);
+
+function showScreen() {
+  if (supervisorId) {
+    $("loginCard").classList.add("hidden");
+    $("scanCard").classList.remove("hidden");
+    $("whoami").textContent = supervisorName ? `👤 ${supervisorName}` : "";
+    loadTrips();
+  } else {
+    $("loginCard").classList.remove("hidden");
+    $("scanCard").classList.add("hidden");
+    $("whoami").textContent = "";
+  }
+}
+
+$("loginBtn").onclick = async () => {
+  $("loginError").classList.add("hidden");
+  const username = $("loginUsername").value.trim();
+  const password = $("loginPassword").value;
+  if (!username || !password) return;
+
+  try {
+    const res = await fetch(`${API}/api/supervisors/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password })
+    });
+    if (!res.ok) {
+      $("loginError").textContent = "Invalid username or password.";
+      $("loginError").classList.remove("hidden");
+      return;
+    }
+    const data = await res.json();
+    supervisorId = String(data.id);
+    supervisorName = data.name;
+    localStorage.setItem("supervisorId", supervisorId);
+    localStorage.setItem("supervisorName", supervisorName);
+    showScreen();
+  } catch (e) {
+    $("loginError").textContent = "Could not reach the server.";
+    $("loginError").classList.remove("hidden");
+  }
+};
+
+$("logoutBtn").onclick = () => {
+  localStorage.removeItem("supervisorId");
+  localStorage.removeItem("supervisorName");
+  supervisorId = null;
+  supervisorName = null;
+  stopScan();
+  showScreen();
+};
+
+async function loadTrips() {
+  const today = new Date().toISOString().slice(0, 10);
+  const res = await fetch(`${API}/api/trips?date=${today}`);
+  const trips = await res.json();
+  const select = $("tripSelect");
+  select.innerHTML = "";
+  if (trips.length === 0) {
+    select.innerHTML = `<option value="">No trips today — create one first</option>`;
+    return;
+  }
+  trips.forEach(t => {
+    const label = `${t.routeName} — ${t.tripType === 1 ? "Morning" : "Afternoon"} (Trip #${t.id})`;
+    select.innerHTML += `<option value="${t.id}">${label}</option>`;
+  });
+}
+$("refreshTripsBtn").onclick = loadTrips;
+
+$("startScanBtn").onclick = () => {
+  const tripId = $("tripSelect").value;
+  if (!tripId) { alert("Pick a trip first."); return; }
+
+  $("reader").classList.remove("hidden");
+  $("startScanBtn").classList.add("hidden");
+  $("stopScanBtn").classList.remove("hidden");
+  $("resultBox").classList.add("hidden");
+
+  html5QrCode = new Html5Qrcode("reader");
+  html5QrCode.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: 250 },
+    onScanSuccess,
+    () => {} // ignore per-frame decode failures
+  );
+};
+
+function stopScan() {
+  if (html5QrCode) {
+    html5QrCode.stop().catch(() => {});
+    html5QrCode = null;
+  }
+  $("reader").classList.add("hidden");
+  $("startScanBtn").classList.remove("hidden");
+  $("stopScanBtn").classList.add("hidden");
+}
+$("stopScanBtn").onclick = stopScan;
+
+async function onScanSuccess(decodedText) {
+  stopScan(); // avoid double-fires while we process this one
+  const tripId = parseInt($("tripSelect").value, 10);
+
+  try {
+    const res = await fetch(`${API}/api/boarding/scan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ qrToken: decodedText, tripId, supervisorId: parseInt(supervisorId, 10) })
+    });
+    const data = await res.json().catch(() => null);
+
+    if (res.status === 409) {
+      showResult("denied", "Already scanned", data || "This student already has an event for this trip type today.");
+      return;
+    }
+    if (!res.ok) {
+      showResult("denied", "Error", (data && data.title) || "Scan failed — check the QR or trip.");
+      return;
+    }
+
+    lastBoardingEventId = data.boardingEventId;
+    const verdict = data.result === 1 ? "allowed" : data.result === 2 ? "denied" : "overrideallowed";
+    showResult(verdict, `${data.studentFullName} (${data.studentCode})`, data.message, data.result === 2);
+  } catch (e) {
+    showResult("denied", "Network error", "Could not reach the server.");
+  }
+}
+
+function showResult(cssClass, title, detail, showOverride = false) {
+  const box = $("resultBox");
+  box.className = `result ${cssClass}`;
+  box.classList.remove("hidden");
+  $("resultVerdict").textContent = title;
+  $("resultDetail").textContent = detail;
+  $("overrideBtn").classList.toggle("hidden", !showOverride);
+  $("scanNextBtn").classList.remove("hidden");
+}
+
+$("overrideBtn").onclick = async () => {
+  const reason = prompt("Reason for override (required):");
+  if (!reason || !reason.trim()) return;
+
+  const res = await fetch(`${API}/api/boarding/override`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ boardingEventId: lastBoardingEventId, supervisorId: parseInt(supervisorId, 10), reason: reason.trim() })
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    alert("Override failed: " + JSON.stringify(data));
+    return;
+  }
+  showResult("overrideallowed", `${data.studentFullName} (${data.studentCode})`, data.message, false);
+};
+
+$("scanNextBtn").onclick = () => {
+  $("resultBox").classList.add("hidden");
+  $("startScanBtn").click();
+};
+
+showScreen();
+</script>
+</body>
+</html>

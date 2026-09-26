@@ -30,6 +30,15 @@ public class TripsController : ControllerBase
         var route = await _db.Routes.FindAsync(request.RouteId);
         if (route is null) return BadRequest("RouteId does not exist.");
 
+        if (request.BusId is not null && !await _db.Buses.AnyAsync(b => b.Id == request.BusId))
+            return BadRequest("BusId does not exist.");
+
+        if (request.DriverId is not null && !await _db.Drivers.AnyAsync(d => d.Id == request.DriverId && d.Active))
+            return BadRequest("DriverId does not exist or is inactive.");
+
+        if (request.SupervisorId is not null && !await _db.Supervisors.AnyAsync(s => s.Id == request.SupervisorId && s.Active))
+            return BadRequest("SupervisorId does not exist or is inactive.");
+
         var trip = new Trip
         {
             RouteId = request.RouteId,
