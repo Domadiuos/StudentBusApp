@@ -1,0 +1,235 @@
+===== ./DTOs/TripDtos.cs =====
+using StudentBusApp.Api.Models;
+
+namespace StudentBusApp.Api.DTOs;
+
+public record CreateTripRequest(int RouteId, TripType TripType, DateOnly Date, int? BusId, int? DriverId, int? SupervisorId);
+
+public record TripResponse(int Id, int RouteId, string RouteName, TripType TripType, DateOnly Date, int? BusId, int? DriverId, int? SupervisorId);
+
+// Trip boarding summary, computed from the database at request time —
+// accurate even if the supervisor's client reloads mid-trip.
+public record TripSummaryResponse(int TripId, int Processed, int Allowed, int OverrideAllowed, int Denied);
+
+===== ./Controllers/BoardingController.cs =====
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using StudentBusApp.Api.Data;
+using StudentBusApp.Api.DTOs;
+using StudentBusApp.Api.Models;
+
+namespace StudentBusApp.Api.Controllers;
+
+[ApiController]
+[Route("api/boarding")]
+public class BoardingController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    public BoardingController(AppDbContext db) => _db = db;
+
+    [HttpPost("scan")]
+    public async Task<ActionResult<ScanResponse>> Scan([FromBody] ScanRequest request)
+    {
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.QrToken == request.QrToken && s.Active);
+        if (student is null) return NotFound("QR token not recognized, or student is inactive.");
+
+        var trip = await _db.Trips.Include(t => t.Route).FirstOrDefaultAsync(t => t.Id == request.TripId);
+        if (trip is null) return BadRequest("TripId does not exist.");
+
+        if (!await _db.Supervisors.AnyAsync(s => s.Id == request.SupervisorId && s.Active))
+            return BadRequest("SupervisorId does not exist or is inactive.");
+
+        // Duplicate-scan guard: one boarding event per student per trip-type per day.
+        // Returns the same structured ScanResponse shape as every other
+        // response (not a plain-text message), so clients can parse it
+        // consistently instead of pattern-matching on message text.
+        var existingEvent = await _db.BoardingEvents
+            .FirstOrDefaultAsync(b => b.StudentId == student.Id && b.Date == trip.Date && b.TripType == trip.TripType);
+        if (existingEvent is not null)
+        {
+            var duplicateMessage = $"{student.FullName} already has a {trip.TripType} boarding event recorded today.";
+            return Conflict(new ScanResponse(
+                existingEvent.Id, student.Id, student.FullName, student.StudentCode,
+                existingEvent.TripType, existingEvent.Result, duplicateMessage));
+        }
+
+        var now = TimeOnly.FromDateTime(DateTime.Now);
+        BoardingEvent boardingEvent;
+
+        if (trip.TripType == TripType.Morning)
+        {
+            boardingEvent = new BoardingEvent
+            {
+                StudentId = student.Id,
+                Date = trip.Date,
+                Time = now,
+                TripType = TripType.Morning,
+                Result = BoardingResult.Allowed,
+                SupervisorId = request.SupervisorId,
+                TripId = trip.Id
+            };
+        }
+        else // Afternoon
+        {
+            // Route-level check: the student must have a valid Morning
+            // boarding event today on a trip belonging to the SAME route as
+            // this afternoon trip — not merely "boarded some bus today".
+            var hasMatchingMorningBoarding = await _db.BoardingEvents
+                .Include(b => b.Trip)
+                .AnyAsync(b =>
+                    b.StudentId == student.Id &&
+                    b.Date == trip.Date &&
+                    b.TripType == TripType.Morning &&
+                    (b.Result == BoardingResult.Allowed || b.Result == BoardingResult.OverrideAllowed) &&
+                    b.Trip != null && b.Trip.RouteId == trip.RouteId);
+
+            boardingEvent = new BoardingEvent
+            {
+                StudentId = student.Id,
+                Date = trip.Date,
+                Time = now,
+                TripType = TripType.Afternoon,
+                Result = hasMatchingMorningBoarding ? BoardingResult.Allowed : BoardingResult.Denied,
+                SupervisorId = request.SupervisorId,
+                TripId = trip.Id
+            };
+        }
+
+        _db.BoardingEvents.Add(boardingEvent);
+        await _db.SaveChangesAsync();
+
+        var message = boardingEvent.Result switch
+        {
+            BoardingResult.Allowed when trip.TripType == TripType.Morning
+                => $"Morning boarding recorded on route {trip.Route!.Name}.",
+            BoardingResult.Allowed
+                => $"Allowed — matches this morning's boarding on route {trip.Route!.Name}.",
+            BoardingResult.Denied
+                => $"DENIED — no morning boarding found on route {trip.Route!.Name} today. Supervisor must decide: send back to correct bus, or override.",
+            _ => "Recorded."
+        };
+
+        return Ok(new ScanResponse(
+            boardingEvent.Id, student.Id, student.FullName, student.StudentCode,
+            boardingEvent.TripType, boardingEvent.Result, message));
+    }
+
+    // Supervisor manually allows a student through after a Denied result.
+    // Always requires a reason and always leaves an audit trail.
+    [HttpPost("override")]
+    public async Task<ActionResult<ScanResponse>> Override([FromBody] OverrideRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest("Reason is required for a manual override.");
+
+        var boardingEvent = await _db.BoardingEvents
+            .Include(b => b.Student)
+            .FirstOrDefaultAsync(b => b.Id == request.BoardingEventId);
+
+        if (boardingEvent is null) return NotFound("Boarding event not found.");
+        if (boardingEvent.Result != BoardingResult.Denied)
+            return BadRequest($"Only a Denied boarding event can be overridden (current result: {boardingEvent.Result}).");
+
+        if (!await _db.Supervisors.AnyAsync(s => s.Id == request.SupervisorId && s.Active))
+            return BadRequest("SupervisorId does not exist or is inactive.");
+
+        boardingEvent.Result = BoardingResult.OverrideAllowed;
+        boardingEvent.OverrideReason = request.Reason.Trim();
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            SupervisorId = request.SupervisorId,
+            Action = "BoardingOverride",
+            Details = $"BoardingEventId={boardingEvent.Id}, StudentId={boardingEvent.StudentId}, " +
+                      $"Date={boardingEvent.Date}, TripType={boardingEvent.TripType}, Reason=\"{boardingEvent.OverrideReason}\""
+        });
+
+        await _db.SaveChangesAsync();
+
+        return Ok(new ScanResponse(
+            boardingEvent.Id, boardingEvent.StudentId, boardingEvent.Student!.FullName, boardingEvent.Student.StudentCode,
+            boardingEvent.TripType, boardingEvent.Result,
+            "Overridden by supervisor — student allowed through. Logged to audit trail."));
+    }
+}
+
+===== ./Controllers/TripsController.cs =====
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using StudentBusApp.Api.Data;
+using StudentBusApp.Api.DTOs;
+using StudentBusApp.Api.Models;
+
+namespace StudentBusApp.Api.Controllers;
+
+[ApiController]
+[Route("api/trips")]
+public class TripsController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    public TripsController(AppDbContext db) => _db = db;
+
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<TripResponse>>> GetByDate([FromQuery] DateOnly date)
+    {
+        var trips = await _db.Trips
+            .Include(t => t.Route)
+            .Where(t => t.Date == date)
+            .Select(t => new TripResponse(t.Id, t.RouteId, t.Route!.Name, t.TripType, t.Date, t.BusId, t.DriverId, t.SupervisorId))
+            .ToListAsync();
+        return Ok(trips);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<TripResponse>> Create([FromBody] CreateTripRequest request)
+    {
+        var route = await _db.Routes.FindAsync(request.RouteId);
+        if (route is null) return BadRequest("RouteId does not exist.");
+
+        if (request.BusId is not null && !await _db.Buses.AnyAsync(b => b.Id == request.BusId))
+            return BadRequest("BusId does not exist.");
+
+        if (request.DriverId is not null && !await _db.Drivers.AnyAsync(d => d.Id == request.DriverId && d.Active))
+            return BadRequest("DriverId does not exist or is inactive.");
+
+        if (request.SupervisorId is not null && !await _db.Supervisors.AnyAsync(s => s.Id == request.SupervisorId && s.Active))
+            return BadRequest("SupervisorId does not exist or is inactive.");
+
+        var trip = new Trip
+        {
+            RouteId = request.RouteId,
+            TripType = request.TripType,
+            Date = request.Date,
+            BusId = request.BusId,
+            DriverId = request.DriverId,
+            SupervisorId = request.SupervisorId
+        };
+
+        _db.Trips.Add(trip);
+        await _db.SaveChangesAsync();
+
+        return Ok(new TripResponse(trip.Id, trip.RouteId, route.Name, trip.TripType, trip.Date, trip.BusId, trip.DriverId, trip.SupervisorId));
+    }
+
+    // Boarding summary for one trip — used by the End Trip confirmation
+    // sheet. Computed live from BoardingEvents so it stays accurate even
+    // if the supervisor's browser session was reloaded mid-trip.
+    [HttpGet("{id}/summary")]
+    public async Task<ActionResult<TripSummaryResponse>> GetSummary(int id)
+    {
+        var tripExists = await _db.Trips.AnyAsync(t => t.Id == id);
+        if (!tripExists) return NotFound("Trip not found.");
+
+        var events = await _db.BoardingEvents
+            .Where(b => b.TripId == id)
+            .Select(b => b.Result)
+            .ToListAsync();
+
+        var allowed = events.Count(r => r == BoardingResult.Allowed);
+        var overrideAllowed = events.Count(r => r == BoardingResult.OverrideAllowed);
+        var denied = events.Count(r => r == BoardingResult.Denied);
+
+        return Ok(new TripSummaryResponse(id, events.Count, allowed, overrideAllowed, denied));
+    }
+}
+

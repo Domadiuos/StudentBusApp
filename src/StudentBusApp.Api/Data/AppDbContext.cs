@@ -15,6 +15,7 @@ public class AppDbContext : DbContext
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<BoardingEvent> BoardingEvents => Set<BoardingEvent>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Session> Sessions => Set<Session>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -80,6 +81,16 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(a => a.SupervisorId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Session>(e =>
+        {
+            e.HasIndex(s => s.Token).IsUnique();
+
+            e.HasOne(s => s.Supervisor)
+                .WithMany()
+                .HasForeignKey(s => s.SupervisorId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

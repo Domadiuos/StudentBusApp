@@ -1,148 +1,812 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Student Bus — Supervisor Scan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>Bus Supervisor — Student Check-In</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
   :root {
-    --allowed: #16a34a;
-    --denied: #dc2626;
-    --override: #d97706;
-    --bg: #0f172a;
-    --card: #1e293b;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
+    --bg: #FAFAF9;
+    --surface: #FFFFFF;
+    --border: #E4E4E7;
+    --border-strong: #D4D4D8;
+    --text: #18181B;
+    --text-secondary: #52525B;
+    --text-tertiary: #A1A1AA;
+    --primary: #18181B;
+    --primary-pressed: #27272A;
+
+    --allowed: #15803D;
+    --allowed-dark: #14532D;
+    --denied: #B91C1C;
+    --denied-dark: #7F1D1D;
+    --override: #C2410C;
+    --override-dark: #9A3412;
+
+    --warning: #B45309;
+    --warning-dark: #78350F;
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --space-7: 48px;
   }
-  * { box-sizing: border-box; }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { overflow-x: hidden; width: 100%; }
+
   body {
     margin: 0;
-    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    font-family: 'IBM Plex Sans', -apple-system, Segoe UI, Roboto, sans-serif;
     background: var(--bg);
     color: var(--text);
-    min-height: 100vh;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .arabic { font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans', sans-serif; }
+
+  .screen {
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    padding: 16px;
   }
-  .card {
-    background: var(--card);
-    border-radius: 12px;
-    padding: 20px;
-    width: 100%;
-    max-width: 420px;
-    margin-top: 12px;
-  }
-  h1 { font-size: 1.1rem; margin: 0 0 16px; }
-  label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 4px; }
-  input, select {
-    width: 100%;
-    padding: 10px;
-    border-radius: 8px;
-    border: 1px solid #334155;
-    background: #0f172a;
-    color: var(--text);
-    font-size: 1rem;
-  }
-  button {
-    width: 100%;
-    padding: 12px;
-    border: none;
-    border-radius: 8px;
-    background: #2563eb;
-    color: white;
-    font-size: 1rem;
-    font-weight: 600;
-    margin-top: 16px;
-    cursor: pointer;
-  }
-  button:disabled { background: #475569; cursor: not-allowed; }
-  button.secondary { background: #334155; }
-  #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-top: 12px; }
-  .result {
-    margin-top: 16px;
-    padding: 16px;
-    border-radius: 8px;
-    text-align: center;
-  }
-  .result.allowed { background: rgba(22,163,74,0.15); border: 2px solid var(--allowed); }
-  .result.denied { background: rgba(220,38,38,0.15); border: 2px solid var(--denied); }
-  .result.overrideallowed { background: rgba(217,119,6,0.15); border: 2px solid var(--override); }
-  .result .verdict { font-size: 1.3rem; font-weight: 700; margin-bottom: 4px; }
-  .result .detail { font-size: 0.9rem; color: var(--muted); }
-  .error { color: var(--denied); font-size: 0.85rem; margin-top: 8px; }
+  .safe-top { padding-top: max(var(--space-4), env(safe-area-inset-top)); }
+  .safe-bottom { padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
   .hidden { display: none !important; }
-  .topbar { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 420px; }
-  .topbar span { font-size: 0.85rem; color: var(--muted); }
+
+  /* ---------- Login ---------- */
+  #loginScreen { align-items: center; justify-content: center; padding: var(--space-5); }
+  .login-card { width: 100%; max-width: 360px; }
+  .login-mark {
+    width: 48px; height: 48px; border-radius: var(--radius-md);
+    background: var(--primary); display: flex; align-items: center; justify-content: center;
+    margin-bottom: var(--space-5);
+  }
+  .login-title { font-size: 22px; font-weight: 600; margin: 0 0 var(--space-1); letter-spacing: -0.01em; }
+  .login-subtitle { font-size: 15px; color: var(--text-secondary); margin: 0 0 var(--space-6); }
+
+  label { display: block; font-size: 13px; font-weight: 500; color: var(--text-secondary); margin: 0 0 var(--space-2); }
+  .field { margin-bottom: var(--space-4); }
+  input[type="text"], input[type="password"], select {
+    width: 100%; height: 52px; padding: 0 var(--space-4);
+    border-radius: var(--radius-sm); border: 1.5px solid var(--border-strong);
+    background: var(--surface); color: var(--text); font-family: inherit; font-size: 16px; font-weight: 500;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--primary); }
+  input.invalid { border-color: var(--denied); }
+  input.invalid:focus { border-color: var(--denied); }
+
+  .field-password-wrap { position: relative; }
+  .field-password-wrap input { padding-right: 48px; }
+  .password-toggle {
+    position: absolute; right: var(--space-3); top: 50%; transform: translateY(-50%);
+    width: 32px; height: 32px; border: none; background: transparent;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-tertiary); cursor: pointer; padding: 0;
+  }
+
+  .remember-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: -4px 0 var(--space-5); flex-wrap: wrap; gap: var(--space-2);
+  }
+  .checkbox-label {
+    display: flex; align-items: center; gap: var(--space-2);
+    font-size: 14px; font-weight: 500; color: var(--text-secondary); cursor: pointer; margin: 0;
+  }
+  .checkbox-label input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+  .forgot-link {
+    font-size: 14px; font-weight: 500; color: var(--text-secondary);
+    background: none; border: none; padding: 0; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+
+  .btn {
+    width: 100%; height: 56px; border: none; border-radius: var(--radius-sm);
+    font-family: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+    transition: background-color 120ms ease;
+  }
+  .btn-primary { background: var(--primary); color: white; }
+  .btn-primary:active { background: var(--primary-pressed); }
+  .btn-secondary { background: var(--surface); color: var(--text); border: 1.5px solid var(--border-strong); }
+  .btn-secondary:active { background: #F4F4F5; }
+  .btn-override { background: var(--override); color: white; }
+  .btn-override:active { background: var(--override-dark); }
+  .btn:disabled { background: #E4E4E7; color: var(--text-tertiary); cursor: not-allowed; }
+  .btn-sm { height: 44px; font-size: 15px; }
+
+  .btn-text {
+    background: none; border: none; color: var(--text-secondary);
+    font-family: inherit; font-size: 14px; font-weight: 500;
+    text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: var(--space-2);
+  }
+
+  .spinner {
+    width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.35);
+    border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0;
+  }
+  .spinner-lg {
+    width: 36px; height: 36px; border: 3px solid var(--border-strong);
+    border-top-color: var(--text); border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-text {
+    display: flex; align-items: center; gap: var(--space-2);
+    color: var(--denied); font-size: 14px; font-weight: 500; margin-top: var(--space-3);
+  }
+
+  /* ---------- Trip Select ---------- */
+  #tripSelectScreen, #tripReadyScreen, #mainScreen { background: var(--bg); }
+  .ts-header { padding: var(--space-5) var(--space-4) var(--space-4); }
+  .ts-title { font-size: 22px; font-weight: 600; margin: 0 0 var(--space-1); letter-spacing: -0.01em; }
+  .ts-subtitle { font-size: 15px; color: var(--text-secondary); margin: 0; }
+  .ts-body { flex: 1; overflow-y: auto; padding: 0 var(--space-4); }
+
+  .ts-section-label {
+    font-size: 13px; font-weight: 600; color: var(--text-secondary);
+    text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 var(--space-3);
+  }
+  .ts-section { margin-bottom: var(--space-6); }
+
+  .route-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .route-card {
+    height: 84px; border-radius: var(--radius-md); border: 1.5px solid var(--border-strong);
+    background: var(--surface); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px; cursor: pointer; font-family: inherit;
+  }
+  .route-card .route-name { font-size: 16px; font-weight: 600; color: var(--text); }
+  .route-card .route-meta { font-size: 12px; color: var(--text-tertiary); }
+  .route-card.selected { border-color: var(--primary); background: var(--primary); }
+  .route-card.selected .route-name { color: white; }
+  .route-card.selected .route-meta { color: rgba(255,255,255,0.7); }
+
+  .trip-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .trip-toggle-btn {
+    height: 72px; border-radius: var(--radius-md); border: 1.5px solid var(--border-strong);
+    background: var(--surface); display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+    font-family: inherit; font-size: 16px; font-weight: 600; color: var(--text); cursor: pointer;
+  }
+  .trip-toggle-btn.selected { border-color: var(--primary); background: var(--primary); color: white; }
+  .trip-toggle-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .ts-empty { text-align: center; color: var(--text-tertiary); font-size: 14px; padding: var(--space-5) 0; }
+
+  .summary-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-4); margin-bottom: var(--space-2); }
+  .summary-row { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) 0; }
+  .summary-row + .summary-row { border-top: 1px solid var(--border); }
+  .summary-label { font-size: 14px; color: var(--text-secondary); font-weight: 500; }
+  .summary-value { font-size: 15px; color: var(--text); font-weight: 600; }
+
+  .ts-actions {
+    padding: var(--space-4); background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: var(--space-3);
+  }
+  .ts-actions .btn-primary { height: 60px; font-size: 17px; }
+
+  /* ---------- Trip Ready ---------- */
+  .tr-header { padding: var(--space-5) var(--space-4) 0; }
+  .tr-body {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: var(--space-5); gap: var(--space-5);
+  }
+  .tr-confirm-icon {
+    width: 88px; height: 88px; border-radius: 50%; background: var(--allowed);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .tr-trip-info { display: flex; flex-direction: column; gap: 4px; }
+  .tr-route-name { font-size: 26px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; margin: 0; }
+  .tr-trip-type { font-size: 16px; font-weight: 500; color: var(--text-secondary); margin: 0; }
+  .tr-status-badge {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-2) var(--space-4); border-radius: 999px;
+    background: #F0FDF4; border: 1.5px solid #BBF7D0; color: var(--allowed-dark);
+    font-size: 14px; font-weight: 600;
+  }
+  .tr-status-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--allowed); flex-shrink: 0; }
+  .tr-actions {
+    padding: var(--space-4); background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: var(--space-3);
+  }
+  .tr-actions .btn-primary { height: 60px; font-size: 17px; }
+
+  /* ---------- Main Scanner ---------- */
+  .scanner-topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: var(--space-3) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .scanner-trip-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .scanner-route { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.2; }
+  .scanner-trip-type { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+
+  .trip-active-badge {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    padding: 6px var(--space-3); border-radius: 999px;
+    background: #F0FDF4; border: 1.5px solid #BBF7D0; color: var(--allowed-dark);
+    font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
+  }
+  .trip-active-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--allowed); flex-shrink: 0; }
+
+  .stage { flex: 1; display: flex; flex-direction: column; position: relative; min-height: 0; }
+
+  #scannerWrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-5); min-height: 0; }
+
+  .scanner-frame {
+    position: relative; width: 100%; max-width: 340px; aspect-ratio: 1 / 1;
+    border-radius: var(--radius-lg); overflow: hidden; background: #0A0A0A;
+  }
+  #reader { width: 100%; height: 100%; }
+  .scanner-corner { position: absolute; width: 28px; height: 28px; border-color: white; border-style: solid; pointer-events: none; z-index: 2; }
+  .scanner-corner.tl { top: 14px; left: 14px; border-width: 3px 0 0 3px; border-top-left-radius: 6px; }
+  .scanner-corner.tr { top: 14px; right: 14px; border-width: 3px 3px 0 0; border-top-right-radius: 6px; }
+  .scanner-corner.bl { bottom: 14px; left: 14px; border-width: 0 0 3px 3px; border-bottom-left-radius: 6px; }
+  .scanner-corner.br { bottom: 14px; right: 14px; border-width: 0 3px 3px 0; border-bottom-right-radius: 6px; }
+  .scanner-frame.detecting .scanner-corner { border-color: var(--allowed); transition: border-color 150ms ease; }
+
+  .scanner-state-panel {
+    width: 100%; max-width: 340px; aspect-ratio: 1 / 1; border-radius: var(--radius-lg);
+    background: var(--surface); border: 1.5px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: var(--space-3); padding: var(--space-5);
+  }
+  .scanner-state-panel svg { color: var(--text-tertiary); }
+  .scanner-state-title { font-size: 16px; font-weight: 600; color: var(--text); margin: 0; }
+  .scanner-state-detail { font-size: 14px; color: var(--text-secondary); margin: 0; line-height: 1.5; }
+
+  .scan-instruction { text-align: center; padding: var(--space-4) var(--space-5) 0; }
+  .scan-instruction-title { font-size: 17px; font-weight: 600; color: var(--text); margin: 0 0 4px; }
+  .scan-instruction-sub { font-size: 14px; color: var(--text-secondary); margin: 0; }
+
+  #statusPanel {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: var(--space-6) var(--space-5); color: white;
+  }
+  #statusPanel.allowed { background: var(--allowed); }
+  #statusPanel.denied { background: var(--denied); }
+  #statusPanel.overrideallowed { background: var(--override); }
+  #statusPanel.error { background: var(--text-secondary); }
+  #statusPanel.invalid { background: var(--warning); }
+  #statusPanel.invalid .status-icon svg { width: 64px; height: 64px; }
+
+  .status-icon {
+    margin-bottom: var(--space-5);
+    animation: statusPop 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes statusPop {
+    0% { transform: scale(0.6); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .status-word {
+    font-size: 30px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase;
+    margin: 0 0 var(--space-5);
+  }
+  .status-name { font-size: 24px; font-weight: 600; margin: 0 0 var(--space-2); line-height: 1.35; }
+  .status-code { font-size: 14px; font-weight: 500; opacity: 0.85; margin: 0 0 var(--space-5); letter-spacing: 0.02em; }
+  .status-detail { font-size: 15px; font-weight: 400; opacity: 0.95; max-width: 320px; line-height: 1.5; margin: 0; }
+
+  #statusPanel.allowed .status-icon svg { width: 72px; height: 72px; }
+  #statusPanel.allowed .status-word { margin-bottom: var(--space-6); }
+  #statusPanel.allowed .status-code { margin-bottom: 0; opacity: 0.9; }
+
+  /* Not Allowed (denied) state */
+  #statusPanel.denied .status-icon svg { width: 72px; height: 72px; }
+  #statusPanel.denied .status-name { margin-bottom: var(--space-4); }
+
+  #statusPanel.overrideallowed .status-icon svg { width: 72px; height: 72px; }
+  #statusPanel.overrideallowed .status-word { margin-bottom: var(--space-5); }
+  #statusPanel.overrideallowed .status-code {
+    margin-bottom: 0;
+    opacity: 0.95;
+    font-weight: 600;
+  }
+  .override-reason-tag {
+    display: inline-block;
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.32);
+    border-radius: 999px;
+    padding: 6px var(--space-3);
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: var(--space-2);
+  }
+  .status-reason {
+    display: inline-block;
+    background: rgba(255,255,255,0.16);
+    border: 1.5px solid rgba(255,255,255,0.3);
+    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.5;
+    max-width: 320px;
+    margin: 0;
+  }
+
+  .resultActionBar .btn-override,
+  #resultActionBar .btn-override {
+    height: 60px;
+    font-size: 17px;
+  }
+  #scanNextBtn.btn-text {
+    color: white;
+    opacity: 0.9;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    height: auto;
+    padding: var(--space-2);
+  }
+
+  .action-bar {
+    padding: var(--space-4); background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: var(--space-3);
+  }
+  .action-bar .btn-primary { height: 60px; font-size: 17px; }
+
+  .trip-details-sheet { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: flex-end; z-index: 50; }
+  .trip-details-panel { width: 100%; background: var(--surface); border-radius: 20px 20px 0 0; padding: var(--space-5) var(--space-4); }
+  .trip-details-panel h3 { font-size: 17px; font-weight: 600; margin: 0 0 var(--space-4); }
+  .trip-details-panel .summary-card { margin-bottom: var(--space-4); }
+  .trip-details-close { width: 100%; text-align: center; margin-top: var(--space-3); }
+
+  /* ---------- Override Sheet ---------- */
+  .override-sheet {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+    display: flex; align-items: flex-end; z-index: 60;
+  }
+  .override-panel {
+    width: 100%; max-height: 88vh; overflow-y: auto;
+    background: var(--surface); border-radius: 20px 20px 0 0;
+    padding: var(--space-5) var(--space-4);
+    padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
+  }
+  .override-sheet-handle {
+    width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong);
+    margin: 0 auto var(--space-4);
+  }
+  .override-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
+  .override-subtitle { font-size: 14px; color: var(--text-secondary); margin: 0 0 var(--space-4); }
+
+  .override-student-card {
+    background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4); margin-bottom: var(--space-5);
+    display: flex; align-items: center; gap: var(--space-3);
+  }
+  .override-student-icon {
+    width: 36px; height: 36px; border-radius: var(--radius-sm); background: var(--denied);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .override-student-name { font-size: 16px; font-weight: 600; color: var(--text); }
+
+  .override-section-label {
+    font-size: 13px; font-weight: 600; color: var(--text-secondary);
+    text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 var(--space-3);
+  }
+
+  .reason-chips { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-5); }
+  .reason-chip {
+    display: flex; align-items: center; gap: var(--space-3);
+    padding: var(--space-3) var(--space-4); min-height: 56px;
+    border-radius: var(--radius-md); border: 1.5px solid var(--border-strong);
+    background: var(--surface); cursor: pointer; font-family: inherit;
+    text-align: left; font-size: 15px; font-weight: 500; color: var(--text);
+  }
+  .reason-chip .radio-dot {
+    width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-strong);
+    flex-shrink: 0; position: relative;
+  }
+  .reason-chip.selected { border-color: var(--override); background: #FFF7ED; }
+  .reason-chip.selected .radio-dot { border-color: var(--override); }
+  .reason-chip.selected .radio-dot::after {
+    content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--override);
+  }
+
+  .override-note-field textarea {
+    width: 100%; min-height: 72px; padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm); border: 1.5px solid var(--border-strong);
+    background: var(--surface); color: var(--text); font-family: inherit; font-size: 15px;
+    resize: vertical; margin-bottom: var(--space-5);
+  }
+  .override-note-field textarea:focus { outline: none; border-color: var(--primary); }
+
+  .override-actions { display: flex; flex-direction: column; gap: var(--space-3); }
+  .override-actions .btn-override { height: 60px; font-size: 17px; }
 </style>
 </head>
 <body>
 
-<div class="topbar">
-  <h1>🚌 Student Bus Scan</h1>
-  <span id="whoami"></span>
+<!-- ============ LOGIN ============ -->
+<div class="screen safe-top safe-bottom" id="loginScreen">
+  <div class="login-card">
+    <div class="login-mark">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+    </div>
+    <h1 class="login-title">Welcome back</h1>
+    <p class="login-subtitle">Sign in to continue to your bus operations.</p>
+
+    <div class="field">
+      <label for="loginUsername">Username</label>
+      <input id="loginUsername" type="text" placeholder="Enter your username" autocomplete="username" autocapitalize="off" />
+    </div>
+    <div class="field">
+      <label for="loginPassword">Password</label>
+      <div class="field-password-wrap">
+        <input id="loginPassword" type="password" placeholder="Enter your password" autocomplete="current-password" />
+        <button type="button" class="password-toggle" id="togglePassword" aria-label="Show password">
+          <svg id="eyeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="remember-row">
+      <label class="checkbox-label" for="rememberMe">
+        <input type="checkbox" id="rememberMe" checked />
+        Keep me signed in
+      </label>
+      <button type="button" class="forgot-link" id="forgotPasswordBtn">Forgot password?</button>
+    </div>
+
+    <button class="btn btn-primary" id="loginBtn">
+      <span id="loginBtnText">Sign In</span>
+    </button>
+
+    <div class="error-text hidden" id="loginError">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span id="loginErrorText">Incorrect username or password.</span>
+    </div>
+  </div>
 </div>
 
-<!-- LOGIN SCREEN -->
-<div class="card" id="loginCard">
-  <label>Username</label>
-  <input id="loginUsername" type="text" autocomplete="username" />
-  <label>Password</label>
-  <input id="loginPassword" type="password" autocomplete="current-password" />
-  <button id="loginBtn">Login</button>
-  <div class="error hidden" id="loginError"></div>
-</div>
-
-<!-- TRIP SELECTION + SCAN SCREEN -->
-<div class="card hidden" id="scanCard">
-  <label>Today's trip</label>
-  <select id="tripSelect"></select>
-  <button id="refreshTripsBtn" class="secondary">Refresh trips</button>
-
-  <button id="startScanBtn">Start Camera</button>
-  <button id="stopScanBtn" class="secondary hidden">Stop Camera</button>
-  <div id="reader" class="hidden"></div>
-
-  <div id="resultBox" class="result hidden">
-    <div class="verdict" id="resultVerdict"></div>
-    <div class="detail" id="resultDetail"></div>
-    <button id="overrideBtn" class="hidden" style="background:var(--override)">Override — allow anyway</button>
-    <button id="scanNextBtn" class="secondary hidden">Scan next student</button>
+<!-- ============ TRIP SELECT ============ -->
+<div class="screen hidden" id="tripSelectScreen">
+  <div class="ts-header safe-top">
+    <h1 class="ts-title">Select Trip</h1>
+    <p class="ts-subtitle">Choose the route and trip time to begin.</p>
   </div>
 
-  <button id="logoutBtn" class="secondary">Logout</button>
+  <div class="ts-body">
+    <div class="ts-section">
+      <p class="ts-section-label">Route</p>
+      <div class="route-grid" id="routeGrid"></div>
+      <p class="ts-empty hidden" id="noTripsMsg">No trips scheduled for today.</p>
+    </div>
+
+    <div class="ts-section hidden" id="tripTypeSection">
+      <p class="ts-section-label">Trip</p>
+      <div class="trip-toggle">
+        <button type="button" class="trip-toggle-btn" id="morningBtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          Morning
+        </button>
+        <button type="button" class="trip-toggle-btn" id="afternoonBtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v1M12 20v1M4.22 4.22l.7.7M18.36 18.36l.7.7M1 12h1M22 12h1M4.22 19.78l.7-.7M18.36 5.64l.7-.7"/><path d="M17 12a5 5 0 1 0-10 0"/><line x1="3" y1="16" x2="21" y2="16"/></svg>
+          Afternoon
+        </button>
+      </div>
+    </div>
+
+    <div class="ts-section hidden" id="summarySection">
+      <p class="ts-section-label">Summary</p>
+      <div class="summary-card">
+        <div class="summary-row">
+          <span class="summary-label">Route</span>
+          <span class="summary-value" id="summaryRoute">—</span>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">Trip</span>
+          <span class="summary-value" id="summaryTripType">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ts-actions safe-bottom">
+    <button class="btn btn-primary" id="startTripBtn" disabled>
+      <span id="startTripBtnText">Start Trip</span>
+    </button>
+    <button type="button" class="btn-text" id="tripSignOutBtn">Sign Out</button>
+  </div>
+</div>
+
+<!-- ============ TRIP READY ============ -->
+<div class="screen hidden" id="tripReadyScreen">
+  <div class="tr-header safe-top">
+    <h1 class="ts-title">Trip Ready</h1>
+    <p class="ts-subtitle">Confirm the trip before you start scanning.</p>
+  </div>
+
+  <div class="tr-body">
+    <div class="tr-confirm-icon">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <div class="tr-trip-info">
+      <p class="tr-route-name" id="readyRouteName">Route 12</p>
+      <p class="tr-trip-type" id="readyTripType">Morning</p>
+    </div>
+    <div class="tr-status-badge">
+      <span class="dot"></span>
+      Ready to Start
+    </div>
+  </div>
+
+  <div class="tr-actions safe-bottom">
+    <button class="btn btn-primary" id="startScanningReadyBtn">Start Scanning</button>
+    <button type="button" class="btn-text" id="changeTripBtn">Change Trip</button>
+  </div>
+</div>
+
+<!-- ============ MAIN SCANNER ============ -->
+<div class="screen hidden" id="mainScreen">
+  <div class="scanner-topbar safe-top">
+    <div class="scanner-trip-info">
+      <span class="scanner-route" id="scannerRouteName">Route 12</span>
+      <span class="scanner-trip-type" id="scannerTripType">Morning</span>
+    </div>
+    <div class="trip-active-badge">
+      <span class="dot"></span>
+      Trip Active
+    </div>
+  </div>
+
+  <div class="stage">
+    <div id="scannerWrap">
+      <div class="scanner-state-panel hidden" id="cameraLoadingPanel">
+        <div class="spinner-lg"></div>
+        <p class="scanner-state-title">Starting camera…</p>
+      </div>
+
+      <div class="scanner-frame hidden" id="scannerFrame">
+        <div id="reader"></div>
+        <div class="scanner-corner tl"></div>
+        <div class="scanner-corner tr"></div>
+        <div class="scanner-corner bl"></div>
+        <div class="scanner-corner br"></div>
+      </div>
+
+      <div class="scanner-state-panel hidden" id="cameraPermissionPanel">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l22 22"/><path d="M21 21H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3l2-3h5l1.5 2.3"/><path d="M14.5 6H19a2 2 0 0 1 2 2v9.34"/><circle cx="12" cy="13" r="3.5"/></svg>
+        <p class="scanner-state-title">Camera Access Needed</p>
+        <p class="scanner-state-detail">Allow camera access to scan student QR codes.</p>
+        <button class="btn btn-primary btn-sm" id="retryPermissionBtn">Allow Camera Access</button>
+      </div>
+
+      <div class="scanner-state-panel hidden" id="cameraUnavailablePanel">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <p class="scanner-state-title">Camera Unavailable</p>
+        <p class="scanner-state-detail" id="cameraUnavailableDetail">Make sure no other app is using the camera, then try again.</p>
+        <button class="btn btn-secondary btn-sm" id="retryCameraBtn">Try Again</button>
+      </div>
+    </div>
+
+    <div class="scan-instruction hidden" id="scanInstruction">
+      <p class="scan-instruction-title">Scan Student QR Code</p>
+      <p class="scan-instruction-sub">Position the QR code inside the frame</p>
+    </div>
+
+    <div id="statusPanel" class="hidden">
+      <div class="status-icon" id="statusIcon"></div>
+      <p class="status-word" id="statusWord">Allowed</p>
+      <p class="status-name arabic" id="statusName"></p>
+      <p class="status-code" id="statusCode"></p>
+      <p class="status-detail status-reason" id="statusDetail"></p>
+    </div>
+  </div>
+
+  <div class="action-bar safe-bottom" id="scanningActionBar">
+    <button class="btn btn-secondary" id="endTripBtn">End Trip</button>
+    <button type="button" class="btn-text" id="tripDetailsBtn">Trip Details</button>
+  </div>
+
+  <div class="action-bar safe-bottom hidden" id="resultActionBar">
+    <button class="btn btn-override hidden" id="overrideBtn">Allow Manually</button>
+    <button class="btn btn-text hidden" id="scanNextBtn">Scan Another Student</button>
+  </div>
+</div>
+
+<div class="override-sheet hidden" id="overrideSheet">
+  <div class="override-panel">
+    <div class="override-sheet-handle"></div>
+    <h3 class="override-title">Manual Override</h3>
+    <p class="override-subtitle">Select a reason for allowing this student.</p>
+
+    <div class="override-student-card">
+      <div class="override-student-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </div>
+      <span class="override-student-name arabic" id="overrideStudentName">—</span>
+    </div>
+
+    <p class="override-section-label">Reason</p>
+    <div class="reason-chips" id="reasonChips">
+      <button type="button" class="reason-chip" data-reason="Approved by Administration">
+        <span class="radio-dot"></span> Approved by Administration
+      </button>
+      <button type="button" class="reason-chip" data-reason="Parent Confirmation">
+        <span class="radio-dot"></span> Parent Confirmation
+      </button>
+      <button type="button" class="reason-chip" data-reason="System Error">
+        <span class="radio-dot"></span> System Error
+      </button>
+      <button type="button" class="reason-chip" data-reason="Other">
+        <span class="radio-dot"></span> Other
+      </button>
+    </div>
+
+    <div class="override-note-field">
+      <textarea id="overrideNote" placeholder="Add a short note..."></textarea>
+    </div>
+
+    <div class="override-actions">
+      <button class="btn btn-override" id="confirmOverrideBtn" disabled>
+        <span id="confirmOverrideBtnText">Confirm Override</span>
+      </button>
+      <button type="button" class="btn-text" id="cancelOverrideBtn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="trip-details-sheet hidden" id="tripDetailsSheet">
+  <div class="trip-details-panel">
+    <h3>Trip Details</h3>
+    <div class="summary-card">
+      <div class="summary-row">
+        <span class="summary-label">Route</span>
+        <span class="summary-value" id="detailsRoute">—</span>
+      </div>
+      <div class="summary-row">
+        <span class="summary-label">Trip</span>
+        <span class="summary-value" id="detailsTripType">—</span>
+      </div>
+      <div class="summary-row">
+        <span class="summary-label">Supervisor</span>
+        <span class="summary-value" id="detailsSupervisor">—</span>
+      </div>
+    </div>
+    <button class="btn btn-secondary btn-sm" id="detailsSignOutBtn">Sign Out</button>
+    <div class="trip-details-close">
+      <button type="button" class="btn-text" id="closeTripDetailsBtn">Close</button>
+    </div>
+  </div>
 </div>
 
 <script>
-const API = ""; // same origin
-
-let supervisorId = localStorage.getItem("supervisorId");
-let supervisorName = localStorage.getItem("supervisorName");
-let html5QrCode = null;
-let lastBoardingEventId = null;
-
+const API = "";
 const $ = (id) => document.getElementById(id);
 
-function showScreen() {
-  if (supervisorId) {
-    $("loginCard").classList.add("hidden");
-    $("scanCard").classList.remove("hidden");
-    $("whoami").textContent = supervisorName ? `👤 ${supervisorName}` : "";
-    loadTrips();
-  } else {
-    $("loginCard").classList.remove("hidden");
-    $("scanCard").classList.add("hidden");
-    $("whoami").textContent = "";
+const ICONS = {
+  allowed: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  denied: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  overrideallowed: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  error: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+  invalid: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><line x1="14" y1="14" x2="21" y2="21"/><line x1="21" y1="14" x2="14" y2="21"/></svg>'
+};
+
+function getStoredSession(key) {
+  return localStorage.getItem(key) || sessionStorage.getItem(key);
+}
+
+async function authFetch(url, options = {}) {
+  const headers = Object.assign({}, options.headers || {});
+  if (authToken) headers["Authorization"] = "Bearer " + authToken;
+  const res = await fetch(url, Object.assign({}, options, { headers }));
+  if (res.status === 401) {
+    signOut();
+    throw new Error("Session expired. Please sign in again.");
+  }
+  return res;
+}
+
+let supervisorId = getStoredSession("supervisorId");
+let supervisorName = getStoredSession("supervisorName");
+let authToken = getStoredSession("authToken");
+let html5QrCode = null;
+let lastBoardingEventId = null;
+let deniedStudentName = "";
+let selectedOverrideReason = null;
+
+let allTripsToday = [];
+let selectedRouteName = null;
+let selectedTripType = null; // 1 = Morning, 2 = Afternoon
+let selectedTripId = null;
+
+/* ---------------- Navigation (back button support) ---------------- */
+let navStack = [];
+
+function pushScreen(name) {
+  navStack.push(name);
+  history.pushState({ screen: name }, "", "#" + name);
+}
+function replaceTopScreen(name) {
+  navStack = [name];
+  history.replaceState({ screen: name }, "", "#" + name);
+}
+window.addEventListener("popstate", () => {
+  if (navStack.length <= 1) return;
+  navStack.pop();
+  const prev = navStack[navStack.length - 1];
+  renderScreenFromHistory(prev);
+});
+function renderScreenFromHistory(name) {
+  if (name === "tripSelect") {
+    stopScan();
+    hideAllScreens();
+    $("tripSelectScreen").classList.remove("hidden");
+    loadTripsForSelection();
+  } else if (name === "tripReady") {
+    stopScan();
+    hideAllScreens();
+    $("tripReadyScreen").classList.remove("hidden");
+    $("readyRouteName").textContent = selectedRouteName || "—";
+    $("readyTripType").textContent = selectedTripType === 1 ? "Morning" : "Afternoon";
+  } else if (name === "scanner") {
+    hideAllScreens();
+    $("mainScreen").classList.remove("hidden");
+    $("scannerRouteName").textContent = selectedRouteName || "—";
+    $("scannerTripType").textContent = selectedTripType === 1 ? "Morning" : "Afternoon";
+    startScanning();
   }
 }
 
+/* ---------------- Screen visibility ---------------- */
+function hideAllScreens() {
+  $("loginScreen").classList.add("hidden");
+  $("tripSelectScreen").classList.add("hidden");
+  $("tripReadyScreen").classList.add("hidden");
+  $("mainScreen").classList.add("hidden");
+}
+
+function showMain() {
+  if (!supervisorId) {
+    hideAllScreens();
+    $("loginScreen").classList.remove("hidden");
+    return;
+  }
+  showTripSelect();
+}
+
+/* ---------------- Login ---------------- */
+$("togglePassword").onclick = () => {
+  const input = $("loginPassword");
+  const showing = input.type === "password";
+  input.type = showing ? "text" : "password";
+  $("eyeIcon").innerHTML = showing
+    ? '<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.4 21.4 0 0 1 5.06-6.06M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.4 21.4 0 0 1-3.22 4.44M1 1l22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>'
+    : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/>';
+  $("togglePassword").setAttribute("aria-label", showing ? "Hide password" : "Show password");
+};
+
+$("forgotPasswordBtn").onclick = () => {
+  alert("Password reset isn't available yet. Please contact your transportation administrator to reset your password.");
+};
+
 $("loginBtn").onclick = async () => {
   $("loginError").classList.add("hidden");
+  $("loginUsername").classList.remove("invalid");
+  $("loginPassword").classList.remove("invalid");
+
   const username = $("loginUsername").value.trim();
   const password = $("loginPassword").value;
-  if (!username || !password) return;
+  if (!username || !password) {
+    if (!username) $("loginUsername").classList.add("invalid");
+    if (!password) $("loginPassword").classList.add("invalid");
+    return;
+  }
+
+  const btn = $("loginBtn");
+  btn.disabled = true;
+  $("loginBtnText").innerHTML = '<span class="spinner"></span> Signing in...';
 
   try {
     const res = await fetch(`${API}/api/supervisors/login`, {
@@ -151,139 +815,462 @@ $("loginBtn").onclick = async () => {
       body: JSON.stringify({ username, password })
     });
     if (!res.ok) {
-      $("loginError").textContent = "Invalid username or password.";
+      $("loginUsername").classList.add("invalid");
+      $("loginPassword").classList.add("invalid");
+      $("loginErrorText").textContent = "Incorrect username or password.";
       $("loginError").classList.remove("hidden");
       return;
     }
     const data = await res.json();
-    supervisorId = String(data.id);
-    supervisorName = data.name;
-    localStorage.setItem("supervisorId", supervisorId);
-    localStorage.setItem("supervisorName", supervisorName);
-    showScreen();
+    supervisorId = String(data.supervisor.id);
+    supervisorName = data.supervisor.name;
+    authToken = data.token;
+
+    const store = $("rememberMe").checked ? localStorage : sessionStorage;
+    store.setItem("supervisorId", supervisorId);
+    store.setItem("supervisorName", supervisorName);
+    store.setItem("authToken", authToken);
+
+    showMain();
   } catch (e) {
-    $("loginError").textContent = "Could not reach the server.";
+    $("loginErrorText").textContent = "Could not reach the server.";
     $("loginError").classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    $("loginBtnText").textContent = "Sign In";
   }
 };
 
-$("logoutBtn").onclick = () => {
+function signOut() {
+  const tokenToRevoke = authToken;
   localStorage.removeItem("supervisorId");
   localStorage.removeItem("supervisorName");
+  localStorage.removeItem("authToken");
+  sessionStorage.removeItem("supervisorId");
+  sessionStorage.removeItem("supervisorName");
+  sessionStorage.removeItem("authToken");
   supervisorId = null;
   supervisorName = null;
+  authToken = null;
   stopScan();
-  showScreen();
-};
+  navStack = [];
+  showMain();
 
-async function loadTrips() {
+  if (tokenToRevoke) {
+    fetch(`${API}/api/supervisors/logout`, {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + tokenToRevoke }
+    }).catch(() => {});
+  }
+}
+
+/* ---------------- Trip Select ---------------- */
+async function showTripSelect() {
+  hideAllScreens();
+  $("tripSelectScreen").classList.remove("hidden");
+  replaceTopScreen("tripSelect");
+  selectedRouteName = null;
+  selectedTripType = null;
+  selectedTripId = null;
+  $("tripTypeSection").classList.add("hidden");
+  $("summarySection").classList.add("hidden");
+  $("startTripBtn").disabled = true;
+  await loadTripsForSelection();
+}
+
+async function loadTripsForSelection() {
+  const grid = $("routeGrid");
+  grid.innerHTML = '<p class="ts-empty">Loading routes...</p>';
   const today = new Date().toISOString().slice(0, 10);
-  const res = await fetch(`${API}/api/trips?date=${today}`);
-  const trips = await res.json();
-  const select = $("tripSelect");
-  select.innerHTML = "";
-  if (trips.length === 0) {
-    select.innerHTML = `<option value="">No trips today — create one first</option>`;
+  try {
+    const res = await authFetch(`${API}/api/trips?date=${today}`);
+    allTripsToday = await res.json();
+  } catch (e) {
+    allTripsToday = [];
+  }
+
+  grid.innerHTML = "";
+  if (allTripsToday.length === 0) {
+    $("noTripsMsg").classList.remove("hidden");
     return;
   }
-  trips.forEach(t => {
-    const label = `${t.routeName} — ${t.tripType === 1 ? "Morning" : "Afternoon"} (Trip #${t.id})`;
-    select.innerHTML += `<option value="${t.id}">${label}</option>`;
+  $("noTripsMsg").classList.add("hidden");
+
+  const routeNames = [...new Set(allTripsToday.map(t => t.routeName))];
+  routeNames.forEach(name => {
+    const count = allTripsToday.filter(t => t.routeName === name).length;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "route-card";
+    btn.innerHTML = `<span class="route-name">${name}</span><span class="route-meta">${count} trip${count > 1 ? "s" : ""} today</span>`;
+    btn.onclick = () => selectRoute(name, btn);
+    grid.appendChild(btn);
   });
 }
-$("refreshTripsBtn").onclick = loadTrips;
 
-$("startScanBtn").onclick = () => {
-  const tripId = $("tripSelect").value;
-  if (!tripId) { alert("Pick a trip first."); return; }
+function selectRoute(name, btnEl) {
+  selectedRouteName = name;
+  selectedTripType = null;
+  selectedTripId = null;
 
-  $("reader").classList.remove("hidden");
-  $("startScanBtn").classList.add("hidden");
-  $("stopScanBtn").classList.remove("hidden");
-  $("resultBox").classList.add("hidden");
+  document.querySelectorAll(".route-card").forEach(b => b.classList.remove("selected"));
+  btnEl.classList.add("selected");
+
+  const availableTypes = new Set(allTripsToday.filter(t => t.routeName === name).map(t => t.tripType));
+  $("morningBtn").disabled = !availableTypes.has(1);
+  $("afternoonBtn").disabled = !availableTypes.has(2);
+  $("morningBtn").classList.remove("selected");
+  $("afternoonBtn").classList.remove("selected");
+
+  $("tripTypeSection").classList.remove("hidden");
+  $("summarySection").classList.add("hidden");
+  $("startTripBtn").disabled = true;
+}
+
+function selectTripType(type, btnEl) {
+  if (btnEl.disabled) return;
+  selectedTripType = type;
+  document.querySelectorAll(".trip-toggle-btn").forEach(b => b.classList.remove("selected"));
+  btnEl.classList.add("selected");
+
+  const match = allTripsToday.find(t => t.routeName === selectedRouteName && t.tripType === type);
+  selectedTripId = match ? match.id : null;
+
+  $("summaryRoute").textContent = selectedRouteName;
+  $("summaryTripType").textContent = type === 1 ? "Morning" : "Afternoon";
+  $("summarySection").classList.remove("hidden");
+  $("startTripBtn").disabled = !selectedTripId;
+}
+
+$("morningBtn").onclick = () => selectTripType(1, $("morningBtn"));
+$("afternoonBtn").onclick = () => selectTripType(2, $("afternoonBtn"));
+
+$("startTripBtn").onclick = async () => {
+  if (!selectedTripId) return;
+  const btn = $("startTripBtn");
+  btn.disabled = true;
+  $("startTripBtnText").innerHTML = '<span class="spinner"></span> Starting...';
+
+  await new Promise(r => setTimeout(r, 250));
+
+  btn.disabled = false;
+  $("startTripBtnText").textContent = "Start Trip";
+
+  showTripReady();
+  pushScreen("tripReady");
+};
+
+$("tripSignOutBtn").onclick = signOut;
+
+/* ---------------- Trip Ready ---------------- */
+function showTripReady() {
+  hideAllScreens();
+  $("tripReadyScreen").classList.remove("hidden");
+  $("readyRouteName").textContent = selectedRouteName || "—";
+  $("readyTripType").textContent = selectedTripType === 1 ? "Morning" : "Afternoon";
+}
+
+$("changeTripBtn").onclick = () => {
+  showTripSelect();
+};
+
+$("startScanningReadyBtn").onclick = () => {
+  hideAllScreens();
+  $("mainScreen").classList.remove("hidden");
+  $("scannerRouteName").textContent = selectedRouteName || "—";
+  $("scannerTripType").textContent = selectedTripType === 1 ? "Morning" : "Afternoon";
+  startScanning();
+  pushScreen("scanner");
+};
+
+/* ---------------- Main Scanner: state panels ---------------- */
+function showCameraLoading() {
+  $("cameraLoadingPanel").classList.remove("hidden");
+  $("scannerFrame").classList.add("hidden");
+  $("cameraPermissionPanel").classList.add("hidden");
+  $("cameraUnavailablePanel").classList.add("hidden");
+  $("scanInstruction").classList.add("hidden");
+}
+function showScannerReady() {
+  $("cameraLoadingPanel").classList.add("hidden");
+  $("scannerFrame").classList.remove("hidden");
+  $("cameraPermissionPanel").classList.add("hidden");
+  $("cameraUnavailablePanel").classList.add("hidden");
+  $("scanInstruction").classList.remove("hidden");
+}
+function showPermissionRequired() {
+  $("cameraLoadingPanel").classList.add("hidden");
+  $("scannerFrame").classList.add("hidden");
+  $("cameraPermissionPanel").classList.remove("hidden");
+  $("cameraUnavailablePanel").classList.add("hidden");
+  $("scanInstruction").classList.add("hidden");
+}
+function showCameraUnavailable(detail) {
+  $("cameraLoadingPanel").classList.add("hidden");
+  $("scannerFrame").classList.add("hidden");
+  $("cameraPermissionPanel").classList.add("hidden");
+  $("cameraUnavailablePanel").classList.remove("hidden");
+  $("scanInstruction").classList.add("hidden");
+  if (detail) $("cameraUnavailableDetail").textContent = detail;
+}
+
+function resetToScanReady() {
+  $("statusPanel").classList.add("hidden");
+  $("scannerWrap").classList.remove("hidden");
+  $("scanningActionBar").classList.remove("hidden");
+  $("resultActionBar").classList.add("hidden");
+  $("overrideBtn").classList.add("hidden");
+  $("scanNextBtn").classList.add("hidden");
+}
+
+/* ---------------- Main Scanner: camera lifecycle ---------------- */
+async function startScanning() {
+  if (!selectedTripId) { alert("No trip selected."); return; }
+
+  resetToScanReady();
+  showCameraLoading();
+
+  // Explicit permission prompt first — this guarantees the browser
+  // actually shows the camera permission dialog on laptops/desktops.
+  try {
+    const testStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    testStream.getTracks().forEach(t => t.stop());
+  } catch (permErr) {
+    console.error("Camera permission error:", permErr);
+    showPermissionRequired();
+    return;
+  }
+
+  let cameraConfig = { facingMode: "environment" };
+  try {
+    const cameras = await Html5Qrcode.getCameras();
+    if (cameras && cameras.length > 0) {
+      const backCam = cameras.find(c => /back|rear|environment/i.test(c.label));
+      cameraConfig = backCam ? { deviceId: { exact: backCam.id } } : { deviceId: { exact: cameras[0].id } };
+    }
+  } catch (enumErr) {
+    console.error("Could not enumerate cameras, falling back to facingMode:", enumErr);
+  }
 
   html5QrCode = new Html5Qrcode("reader");
   html5QrCode.start(
-    { facingMode: "environment" },
-    { fps: 10, qrbox: 250 },
+    cameraConfig,
+    { fps: 10, qrbox: 240 },
     onScanSuccess,
-    () => {} // ignore per-frame decode failures
-  );
-};
+    () => {}
+  ).then(() => {
+    showScannerReady();
+  }).catch((err) => {
+    console.error("Camera start error:", err);
+    const msg = String(err).toLowerCase();
+    if (msg.includes("permission") || msg.includes("notallowed")) {
+      showPermissionRequired();
+    } else {
+      showCameraUnavailable("Make sure no other app is using the camera, then try again.");
+    }
+  });
+}
 
 function stopScan() {
   if (html5QrCode) {
     html5QrCode.stop().catch(() => {});
     html5QrCode = null;
   }
-  $("reader").classList.add("hidden");
-  $("startScanBtn").classList.remove("hidden");
-  $("stopScanBtn").classList.add("hidden");
 }
-$("stopScanBtn").onclick = stopScan;
+
+$("retryPermissionBtn").onclick = () => startScanning();
+$("retryCameraBtn").onclick = () => startScanning();
 
 async function onScanSuccess(decodedText) {
-  stopScan(); // avoid double-fires while we process this one
-  const tripId = parseInt($("tripSelect").value, 10);
+  if (html5QrCode) { html5QrCode.stop().catch(() => {}); html5QrCode = null; }
+
+  $("scannerFrame").classList.add("detecting");
+  await new Promise(r => setTimeout(r, 250));
 
   try {
-    const res = await fetch(`${API}/api/boarding/scan`, {
+    const res = await authFetch(`${API}/api/boarding/scan`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ qrToken: decodedText, tripId, supervisorId: parseInt(supervisorId, 10) })
+      body: JSON.stringify({ qrToken: decodedText, tripId: selectedTripId })
     });
-    const data = await res.json().catch(() => null);
+    const rawText = await res.text();
+    let data = null;
+    try { data = JSON.parse(rawText); } catch (e) { data = null; }
 
     if (res.status === 409) {
-      showResult("denied", "Already scanned", data || "This student already has an event for this trip type today.");
+      showResult("error", "Already Scanned", "", "", data || rawText || "This student already has an event for this trip today.");
       return;
     }
     if (!res.ok) {
-      showResult("denied", "Error", (data && data.title) || "Scan failed — check the QR or trip.");
+      // Any unrecognized / malformed / not-found QR is shown as a clean,
+      // non-technical "Invalid QR Code" state — never the raw backend error.
+      showResult("invalid", "Invalid QR Code", "", "", "This QR code could not be recognized.");
       return;
     }
 
     lastBoardingEventId = data.boardingEventId;
-    const verdict = data.result === 1 ? "allowed" : data.result === 2 ? "denied" : "overrideallowed";
-    showResult(verdict, `${data.studentFullName} (${data.studentCode})`, data.message, data.result === 2);
+    const kind = data.result === 1 ? "allowed" : data.result === 2 ? "denied" : "overrideallowed";
+    const word = data.result === 1 ? "Allowed" : data.result === 2 ? "Not Allowed" : "Overridden";
+    showResult(kind, word, data.studentFullName, data.studentCode, data.message, data.result === 2);
   } catch (e) {
-    showResult("denied", "Network error", "Could not reach the server.");
+    showResult("error", "Network Error", "", "", "Could not reach the server.");
+  } finally {
+    $("scannerFrame").classList.remove("detecting");
   }
 }
 
-function showResult(cssClass, title, detail, showOverride = false) {
-  const box = $("resultBox");
-  box.className = `result ${cssClass}`;
-  box.classList.remove("hidden");
-  $("resultVerdict").textContent = title;
-  $("resultDetail").textContent = detail;
-  $("overrideBtn").classList.toggle("hidden", !showOverride);
-  $("scanNextBtn").classList.remove("hidden");
+let autoReturnTimer = null;
+
+function showResult(kind, word, name, code, detail, showOverride = false) {
+  if (autoReturnTimer) { clearTimeout(autoReturnTimer); autoReturnTimer = null; }
+
+  $("scannerWrap").classList.add("hidden");
+  $("scanInstruction").classList.add("hidden");
+  const panel = $("statusPanel");
+  panel.className = kind;
+  panel.classList.remove("hidden");
+
+  $("statusIcon").innerHTML = ICONS[kind] || ICONS.error;
+  $("statusWord").textContent = word;
+  $("statusName").textContent = name || "";
+  $("statusName").classList.toggle("hidden", !name);
+  if (kind === "denied") { deniedStudentName = name || ""; }
+
+  // For the allowed state, the secondary line shows Route + Trip Type
+  // (the API doesn't return grade on scan), kept to a single short line.
+  // For denied/other manual states, the student code is skipped so the
+  // reason is the only thing competing for attention below the name.
+  if (kind === "allowed") {
+    const tripLabel = selectedTripType === 1 ? "Morning" : selectedTripType === 2 ? "Afternoon" : "";
+    const secondary = [selectedRouteName, tripLabel].filter(Boolean).join(" · ");
+    $("statusCode").textContent = secondary;
+    $("statusDetail").textContent = "";
+    $("statusDetail").classList.add("hidden");
+  } else if (kind === "overrideallowed") {
+    $("statusCode").textContent = "Allowed by supervisor override.";
+    $("statusDetail").innerHTML = detail
+      ? `<span class="override-reason-tag">Reason: ${detail}</span>`
+      : "";
+    $("statusDetail").classList.toggle("hidden", !detail);
+  } else if (kind === "invalid") {
+    $("statusCode").textContent = "";
+    $("statusDetail").textContent = detail || "This QR code could not be recognized.";
+    $("statusDetail").classList.remove("hidden");
+  } else {
+    $("statusCode").textContent = "";
+    $("statusDetail").textContent = detail || "";
+    $("statusDetail").classList.toggle("hidden", !detail);
+  }
+  $("statusCode").classList.toggle("hidden", !$("statusCode").textContent);
+
+  if (kind === "allowed" || kind === "overrideallowed") {
+    // No manual action needed — confirm briefly, then return to scanning automatically.
+    $("scanningActionBar").classList.add("hidden");
+    $("resultActionBar").classList.add("hidden");
+    const waitMs = kind === "overrideallowed" ? 1600 : 1200;
+    autoReturnTimer = setTimeout(() => {
+      $("statusPanel").classList.add("hidden");
+      resetToScanReady();
+      startScanning();
+    }, waitMs);
+  } else {
+    $("scanningActionBar").classList.add("hidden");
+    $("resultActionBar").classList.remove("hidden");
+    $("overrideBtn").classList.toggle("hidden", !showOverride);
+    $("scanNextBtn").classList.remove("hidden");
+    $("scanNextBtn").textContent = kind === "invalid" ? "Scan Again" : "Scan Another Student";
+  }
 }
 
-$("overrideBtn").onclick = async () => {
-  const reason = prompt("Reason for override (required):");
-  if (!reason || !reason.trim()) return;
+function openOverrideSheet() {
+  selectedOverrideReason = null;
+  $("overrideStudentName").textContent = deniedStudentName || "—";
+  $("overrideNote").value = "";
+  document.querySelectorAll(".reason-chip").forEach(c => c.classList.remove("selected"));
+  $("confirmOverrideBtn").disabled = true;
+  $("confirmOverrideBtnText").textContent = "Confirm Override";
+  $("overrideSheet").classList.remove("hidden");
+}
+function closeOverrideSheet() {
+  $("overrideSheet").classList.add("hidden");
+}
 
-  const res = await fetch(`${API}/api/boarding/override`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ boardingEventId: lastBoardingEventId, supervisorId: parseInt(supervisorId, 10), reason: reason.trim() })
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    alert("Override failed: " + JSON.stringify(data));
-    return;
+$("overrideBtn").onclick = openOverrideSheet;
+$("cancelOverrideBtn").onclick = closeOverrideSheet;
+$("overrideSheet").addEventListener("click", (e) => {
+  if (e.target.id === "overrideSheet") closeOverrideSheet();
+});
+
+document.querySelectorAll(".reason-chip").forEach(chip => {
+  chip.onclick = () => {
+    selectedOverrideReason = chip.dataset.reason;
+    document.querySelectorAll(".reason-chip").forEach(c => c.classList.remove("selected"));
+    chip.classList.add("selected");
+    $("confirmOverrideBtn").disabled = false;
+  };
+});
+
+$("confirmOverrideBtn").onclick = async () => {
+  if (!selectedOverrideReason) return;
+
+  const note = $("overrideNote").value.trim();
+  const finalReason = note ? `${selectedOverrideReason} — ${note}` : selectedOverrideReason;
+
+  const btn = $("confirmOverrideBtn");
+  btn.disabled = true;
+  $("confirmOverrideBtnText").innerHTML = '<span class="spinner"></span> Confirming...';
+
+  try {
+    const res = await authFetch(`${API}/api/boarding/override`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ boardingEventId: lastBoardingEventId, reason: finalReason })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      alert("Override failed: " + (data ? JSON.stringify(data) : "Unknown error"));
+      btn.disabled = false;
+      $("confirmOverrideBtnText").textContent = "Confirm Override";
+      return;
+    }
+    closeOverrideSheet();
+    showResult("overrideallowed", "Manually Allowed", data.studentFullName, data.studentCode, selectedOverrideReason, false);
+  } catch (e) {
+    alert("Could not reach the server.");
+    btn.disabled = false;
+    $("confirmOverrideBtnText").textContent = "Confirm Override";
   }
-  showResult("overrideallowed", `${data.studentFullName} (${data.studentCode})`, data.message, false);
 };
 
 $("scanNextBtn").onclick = () => {
-  $("resultBox").classList.add("hidden");
-  $("startScanBtn").click();
+  $("statusPanel").classList.add("hidden");
+  resetToScanReady();
+  startScanning();
 };
 
-showScreen();
+$("endTripBtn").onclick = () => {
+  const ok = confirm("End this trip and return to trip selection?");
+  if (!ok) return;
+  stopScan();
+  showTripSelect();
+};
+
+$("tripDetailsBtn").onclick = () => {
+  $("detailsRoute").textContent = selectedRouteName || "—";
+  $("detailsTripType").textContent = selectedTripType === 1 ? "Morning" : selectedTripType === 2 ? "Afternoon" : "—";
+  $("detailsSupervisor").textContent = supervisorName || "—";
+  $("tripDetailsSheet").classList.remove("hidden");
+};
+$("closeTripDetailsBtn").onclick = () => $("tripDetailsSheet").classList.add("hidden");
+$("tripDetailsSheet").onclick = (e) => {
+  if (e.target.id === "tripDetailsSheet") $("tripDetailsSheet").classList.add("hidden");
+};
+$("detailsSignOutBtn").onclick = () => {
+  $("tripDetailsSheet").classList.add("hidden");
+  signOut();
+};
+
+showMain();
 </script>
 </body>
 </html>

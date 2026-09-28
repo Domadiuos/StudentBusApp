@@ -168,6 +168,40 @@ namespace StudentBusApp.Api.Migrations
                     b.ToTable("Routes");
                 });
 
+            modelBuilder.Entity("StudentBusApp.Api.Models.Session", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SupervisorId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SupervisorId");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("Sessions");
+                });
+
             modelBuilder.Entity("StudentBusApp.Api.Models.Student", b =>
                 {
                     b.Property<int>("Id")
@@ -238,6 +272,9 @@ namespace StudentBusApp.Api.Migrations
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Username")
                         .IsRequired()
@@ -324,6 +361,17 @@ namespace StudentBusApp.Api.Migrations
                     b.Navigation("Supervisor");
 
                     b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("StudentBusApp.Api.Models.Session", b =>
+                {
+                    b.HasOne("StudentBusApp.Api.Models.Supervisor", "Supervisor")
+                        .WithMany()
+                        .HasForeignKey("SupervisorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Supervisor");
                 });
 
             modelBuilder.Entity("StudentBusApp.Api.Models.Trip", b =>

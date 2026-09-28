@@ -1,5 +1,11 @@
 namespace StudentBusApp.Api.Models;
 
+public enum SupervisorRole
+{
+    Supervisor,
+    Admin
+}
+
 public class Supervisor
 {
     public int Id { get; set; }
@@ -8,6 +14,7 @@ public class Supervisor
     public string Username { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
     public bool Active { get; set; } = true;
+    public SupervisorRole Role { get; set; } = SupervisorRole.Supervisor;
 
     public ICollection<BoardingEvent> BoardingEvents { get; set; } = new List<BoardingEvent>();
 }

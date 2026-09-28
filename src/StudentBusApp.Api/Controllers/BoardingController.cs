@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 using StudentBusApp.Api.Data;
 using StudentBusApp.Api.DTOs;
 using StudentBusApp.Api.Models;
@@ -8,6 +10,7 @@ namespace StudentBusApp.Api.Controllers;
 
 [ApiController]
 [Route("api/boarding")]
+[Authorize]
 public class BoardingController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -22,14 +25,21 @@ public class BoardingController : ControllerBase
         var trip = await _db.Trips.Include(t => t.Route).FirstOrDefaultAsync(t => t.Id == request.TripId);
         if (trip is null) return BadRequest("TripId does not exist.");
 
-        if (!await _db.Supervisors.AnyAsync(s => s.Id == request.SupervisorId && s.Active))
-            return BadRequest("SupervisorId does not exist or is inactive.");
+        var supervisorId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
         // Duplicate-scan guard: one boarding event per student per trip-type per day.
-        var alreadyScanned = await _db.BoardingEvents
-            .AnyAsync(b => b.StudentId == student.Id && b.Date == trip.Date && b.TripType == trip.TripType);
-        if (alreadyScanned)
-            return Conflict($"{student.FullName} already has a {trip.TripType} boarding event recorded today.");
+        // Returns the same structured ScanResponse shape as every other
+        // response (not a plain-text message), so clients can parse it
+        // consistently instead of pattern-matching on message text.
+        var existingEvent = await _db.BoardingEvents
+            .FirstOrDefaultAsync(b => b.StudentId == student.Id && b.Date == trip.Date && b.TripType == trip.TripType);
+        if (existingEvent is not null)
+        {
+            var duplicateMessage = $"{student.FullName} already has a {trip.TripType} boarding event recorded today.";
+            return Conflict(new ScanResponse(
+                existingEvent.Id, student.Id, student.FullName, student.StudentCode,
+                existingEvent.TripType, existingEvent.Result, duplicateMessage));
+        }
 
         var now = TimeOnly.FromDateTime(DateTime.Now);
         BoardingEvent boardingEvent;
@@ -43,7 +53,7 @@ public class BoardingController : ControllerBase
                 Time = now,
                 TripType = TripType.Morning,
                 Result = BoardingResult.Allowed,
-                SupervisorId = request.SupervisorId,
+                SupervisorId = supervisorId,
                 TripId = trip.Id
             };
         }
@@ -68,13 +78,28 @@ public class BoardingController : ControllerBase
                 Time = now,
                 TripType = TripType.Afternoon,
                 Result = hasMatchingMorningBoarding ? BoardingResult.Allowed : BoardingResult.Denied,
-                SupervisorId = request.SupervisorId,
+                SupervisorId = supervisorId,
                 TripId = trip.Id
             };
         }
 
         _db.BoardingEvents.Add(boardingEvent);
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            var existing = await _db.BoardingEvents
+                .FirstOrDefaultAsync(b => b.StudentId == student.Id && b.Date == trip.Date && b.TripType == trip.TripType);
+
+            if (existing is null) throw;
+
+            var duplicateMessage = $"{student.FullName} already has a {trip.TripType} boarding event recorded today.";
+            return Conflict(new ScanResponse(
+                existing.Id, student.Id, student.FullName, student.StudentCode,
+                existing.TripType, existing.Result, duplicateMessage));
+        }
 
         var message = boardingEvent.Result switch
         {
@@ -108,15 +133,14 @@ public class BoardingController : ControllerBase
         if (boardingEvent.Result != BoardingResult.Denied)
             return BadRequest($"Only a Denied boarding event can be overridden (current result: {boardingEvent.Result}).");
 
-        if (!await _db.Supervisors.AnyAsync(s => s.Id == request.SupervisorId && s.Active))
-            return BadRequest("SupervisorId does not exist or is inactive.");
+        var supervisorId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
         boardingEvent.Result = BoardingResult.OverrideAllowed;
         boardingEvent.OverrideReason = request.Reason.Trim();
 
         _db.AuditLogs.Add(new AuditLog
         {
-            SupervisorId = request.SupervisorId,
+            SupervisorId = supervisorId,
             Action = "BoardingOverride",
             Details = $"BoardingEventId={boardingEvent.Id}, StudentId={boardingEvent.StudentId}, " +
                       $"Date={boardingEvent.Date}, TripType={boardingEvent.TripType}, Reason=\"{boardingEvent.OverrideReason}\""

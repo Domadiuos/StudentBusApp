@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StudentBusApp.Api.Data;
@@ -8,6 +9,7 @@ namespace StudentBusApp.Api.Controllers;
 
 [ApiController]
 [Route("api/buses")]
+[Authorize]
 public class BusesController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -22,6 +24,7 @@ public class BusesController : ControllerBase
         return Ok(buses);
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<BusResponse>> Create([FromBody] CreateBusRequest request)
     {
@@ -41,6 +44,7 @@ public class BusesController : ControllerBase
         return Ok(new BusResponse(bus.Id, bus.VehicleNumber, bus.SeatCapacity, bus.Status));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}/status")]
     public async Task<ActionResult<BusResponse>> UpdateStatus(int id, [FromBody] UpdateBusStatusRequest request)
     {

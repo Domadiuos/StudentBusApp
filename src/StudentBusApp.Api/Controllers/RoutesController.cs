@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StudentBusApp.Api.Data;
@@ -7,6 +8,7 @@ namespace StudentBusApp.Api.Controllers;
 
 [ApiController]
 [Route("api/routes")]
+[Authorize]
 public class RoutesController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -21,6 +23,7 @@ public class RoutesController : ControllerBase
         return Ok(routes);
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<RouteResponse>> Create([FromBody] CreateRouteRequest request)
     {

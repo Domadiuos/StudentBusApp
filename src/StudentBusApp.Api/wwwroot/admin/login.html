@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #ffffff;
+    --panel: #16202e;
+    --line: rgba(255,255,255,0.09);
+    --text: #1b1e24;
+    --text-2: #6b7280;
+    --text-3: #9aa1ac;
+    --border: #e3e1db;
+    --surface: #f8f7f4;
+    --accent: #2f5d8a;
+    --accent-hover: #244a70;
+    --danger: #b42318;
+    --danger-bg: #fef3f2;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  .screen { display: flex; min-height: 100vh; }
+
+  .brand-panel {
+    flex: 0 0 38%;
+    background: var(--panel);
+    color: #eef1f5;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 56px 52px;
+    overflow: hidden;
+  }
+  .route-lines { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; }
+  .brand-mark { display: flex; align-items: center; gap: 12px; position: relative; z-index: 1; }
+  .brand-name { font-size: 15px; font-weight: 600; }
+  .brand-copy { position: relative; z-index: 1; max-width: 360px; }
+  .brand-copy h1 { font-size: 28px; line-height: 1.28; font-weight: 600; margin: 0 0 14px; letter-spacing: -0.2px; }
+  .brand-copy p { font-size: 14.5px; line-height: 1.6; color: #aab2c0; margin: 0; }
+  .brand-spacer { height: 1px; }
+
+  .form-panel { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 32px; }
+  .form-wrap { width: 100%; max-width: 372px; }
+  .eyebrow {
+    display: inline-flex; font-size: 12.5px; font-weight: 600; color: var(--accent);
+    background: rgba(47,93,138,.08); padding: 5px 11px; border-radius: 100px; margin-bottom: 22px;
+  }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.3px; margin: 0 0 8px; }
+  .sub { font-size: 14.5px; color: var(--text-2); line-height: 1.55; margin: 0 0 28px; }
+
+  .msg {
+    display: none; align-items: flex-start; gap: 9px;
+    font-size: 13.5px; line-height: 1.5; padding: 11px 13px; border-radius: var(--radius);
+    margin-bottom: 18px; color: var(--danger); background: var(--danger-bg); border: 1px solid #fecdca;
+  }
+  .msg.show { display: flex; }
+  .msg.info { color: #1d4f7c; background: #eff6fc; border-color: #c9def0; }
+  .msg svg { flex-shrink: 0; margin-top: 2px; }
+
+  .field { margin-bottom: 18px; }
+  label.lbl { display: block; font-size: 13px; font-weight: 500; margin-bottom: 7px; }
+  .shell {
+    display: flex; align-items: center; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--surface); transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .shell:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,93,138,.12); background: #fff; }
+  .shell.invalid { border-color: var(--danger); }
+  .shell > svg { flex-shrink: 0; color: var(--text-3); margin-left: 13px; }
+  .shell input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+    font-family: inherit; font-size: 14.5px; color: var(--text); padding: 12px 13px;
+  }
+  .shell input::placeholder { color: var(--text-3); }
+  .eye { background: none; border: 0; padding: 0 13px; cursor: pointer; color: var(--text-3); display: flex; align-items: center; height: 100%; }
+  .eye:hover { color: var(--text-2); }
+  .eye:focus-visible, .forgot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 24px; }
+  .remember { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-2); cursor: pointer; user-select: none; }
+  .remember input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+  .forgot { font-size: 13.5px; font-weight: 500; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+  .forgot:hover { color: var(--accent-hover); }
+
+  .btn {
+    width: 100%; padding: 12.5px 16px; background: var(--accent); color: #fff; border: 0; border-radius: var(--radius);
+    font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background .15s;
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+  }
+  .btn:hover { background: var(--accent-hover); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn:disabled { opacity: .7; cursor: not-allowed; }
+  .spinner {
+    width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
+
+  .note { display: flex; gap: 8px; margin-top: 24px; font-size: 12.5px; line-height: 1.55; color: var(--text-3); }
+  .note svg { flex-shrink: 0; margin-top: 2px; }
+
+  @media (max-width: 900px) {
+    .brand-panel { display: none; }
+    .form-panel { padding: 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="screen">
+  <aside class="brand-panel">
+    <svg class="route-lines" viewBox="0 0 480 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path d="M -20 620 C 90 560, 140 640, 230 580 S 380 500, 500 540" stroke="rgba(255,255,255,0.09)" stroke-width="1.5" fill="none"/>
+      <path d="M -30 700 C 70 660, 160 720, 260 660 S 420 600, 520 650" stroke="rgba(255,255,255,0.09)" stroke-width="1.5" fill="none"/>
+      <path d="M -20 780 C 100 740, 180 800, 300 750 S 440 700, 520 740" stroke="rgba(255,255,255,0.09)" stroke-width="1.5" fill="none"/>
+      <circle cx="230" cy="580" r="3.5" fill="rgba(255,255,255,0.22)"/>
+      <circle cx="260" cy="660" r="3.5" fill="rgba(255,255,255,0.22)"/>
+      <circle cx="300" cy="750" r="3.5" fill="rgba(255,255,255,0.22)"/>
+    </svg>
+
+    <div class="brand-mark">
+      <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true">
+        <rect width="30" height="30" rx="7" fill="#2f5d8a"/>
+        <path d="M8 19.5V12a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M8 16.5h14" stroke="#fff" stroke-width="1.6"/>
+        <circle cx="11.5" cy="20.5" r="1.6" fill="#fff"/>
+        <circle cx="18.5" cy="20.5" r="1.6" fill="#fff"/>
+      </svg>
+      <span class="brand-name">School Transportation</span>
+    </div>
+
+    <div class="brand-copy">
+      <h1>Run school transportation operations from one place.</h1>
+      <p>Manage students, routes, buses, supervisors, trips, and boarding, with a record of every ride.</p>
+    </div>
+
+    <div class="brand-spacer"></div>
+  </aside>
+
+  <main class="form-panel">
+    <div class="form-wrap">
+      <span class="eyebrow">Admin Portal</span>
+      <h2>Welcome back</h2>
+      <p class="sub">Sign in to manage school transportation operations.</p>
+
+      <div class="msg" id="msg" role="alert" aria-live="polite">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span id="msgText"></span>
+      </div>
+
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label class="lbl" for="username">Username</label>
+          <div class="shell" id="usernameShell">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="5.5" r="2.7" stroke="currentColor" stroke-width="1.3"/><path d="M2.8 13.5c.4-2.4 2.4-3.9 5.2-3.9s4.8 1.5 5.2 3.9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            <input id="username" type="text" placeholder="Enter your username" autocomplete="username" autocapitalize="off" spellcheck="false" autofocus>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="password">Password</label>
+          <div class="shell" id="passwordShell">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.3"/></svg>
+            <input id="password" type="password" placeholder="Enter your password" autocomplete="current-password">
+            <button type="button" class="eye" id="eyeBtn" aria-label="Show password">
+              <svg id="eyeIcon" width="17" height="17" viewBox="0 0 17 17" fill="none"><path d="M1.5 8.5S4 3.5 8.5 3.5 15.5 8.5 15.5 8.5 13 13.5 8.5 13.5 1.5 8.5 1.5 8.5Z" stroke="currentColor" stroke-width="1.3"/><circle cx="8.5" cy="8.5" r="2.2" stroke="currentColor" stroke-width="1.3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="row">
+          <label class="remember"><input type="checkbox" id="remember"> Remember me</label>
+          <button type="button" class="forgot" id="forgotBtn">Forgot password?</button>
+        </div>
+
+        <button type="submit" class="btn" id="submitBtn"><span id="submitText">Sign In</span></button>
+      </form>
+
+      <div class="note">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1.5 2 3.5v3.8c0 3 2.1 4.9 5 5.7 2.9-.8 5-2.7 5-5.7V3.5L7 1.5Z" stroke="currentColor" stroke-width="1.2"/></svg>
+        <span>Access is restricted to authorized transportation staff. If you can't sign in, contact your administrator.</span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/admin/admin.js"></script>
+<script>
+  if (Admin.getToken()) window.location.replace(Admin.HOME_URL);
+
+  var $ = function (id) { return document.getElementById(id); };
+  var eyeOpen = '<path d="M1.5 8.5S4 3.5 8.5 3.5 15.5 8.5 15.5 8.5 13 13.5 8.5 13.5 1.5 8.5 1.5 8.5Z" stroke="currentColor" stroke-width="1.3"/><circle cx="8.5" cy="8.5" r="2.2" stroke="currentColor" stroke-width="1.3"/>';
+  var eyeOff = '<path d="M2 2l13 13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.6 6.7A2.2 2.2 0 0 0 10.3 10.4M4 4.6C2.4 5.7 1.5 8.5 1.5 8.5S4 13.5 8.5 13.5c1.2 0 2.2-.3 3.1-.8M9.8 3.7c-.4-.1-.8-.2-1.3-.2C4 3.5 1.5 8.5 1.5 8.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>';
+
+  function showMsg(text, info) {
+    $("msgText").textContent = text;
+    $("msg").classList.toggle("info", !!info);
+    $("msg").classList.add("show");
+  }
+  function hideMsg() { $("msg").classList.remove("show"); }
+  function setLoading(on) {
+    $("submitBtn").disabled = on;
+    $("submitText").innerHTML = on ? '<span class="spinner"></span> Signing in...' : "Sign In";
+    if (on) return;
+    $("submitText").textContent = "Sign In";
+  }
+
+  $("eyeBtn").addEventListener("click", function () {
+    var input = $("password");
+    var show = input.type === "password";
+    input.type = show ? "text" : "password";
+    $("eyeIcon").innerHTML = show ? eyeOff : eyeOpen;
+    $("eyeBtn").setAttribute("aria-label", show ? "Hide password" : "Show password");
+  });
+
+  $("forgotBtn").addEventListener("click", function () {
+    showMsg("Passwords are reset by an administrator. Ask an admin to set a new one for you.", true);
+  });
+
+  $("loginForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    hideMsg();
+    $("usernameShell").classList.remove("invalid");
+    $("passwordShell").classList.remove("invalid");
+
+    var username = $("username").value.trim();
+    var password = $("password").value;
+    if (!username || !password) {
+      if (!username) $("usernameShell").classList.add("invalid");
+      if (!password) $("passwordShell").classList.add("invalid");
+      showMsg("Enter your username and password.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      var res = await fetch("/api/supervisors/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username, password: password })
+      });
+
+      if (res.status === 429) {
+        showMsg("Too many sign-in attempts. Wait a minute and try again.");
+        setLoading(false);
+        return;
+      }
+      if (!res.ok) {
+        $("usernameShell").classList.add("invalid");
+        $("passwordShell").classList.add("invalid");
+        showMsg("Incorrect username or password.");
+        setLoading(false);
+        return;
+      }
+
+      var data = await res.json();
+      Admin.saveSession(data.token, data.supervisor, $("remember").checked);
+      window.location.replace(Admin.HOME_URL);
+    } catch (err) {
+      showMsg("Could not reach the server. Check your connection and try again.");
+      setLoading(false);
+    }
+  });
+</script>
+</body>
+</html>

@@ -2,6 +2,10 @@ using StudentBusApp.Api.Models;
 
 namespace StudentBusApp.Api.DTOs;
 
-public record CreateTripRequest(int RouteId, TripType TripType, DateOnly Date, int? BusId, int? DriverId, int? SupervisorId);
+public record CreateTripRequest(int RouteId, TripType TripType, DateOnly Date, int? BusId, int? DriverId);
 
 public record TripResponse(int Id, int RouteId, string RouteName, TripType TripType, DateOnly Date, int? BusId, int? DriverId, int? SupervisorId);
+
+// Trip boarding summary, computed from the database at request time —
+// accurate even if the supervisor's client reloads mid-trip.
+public record TripSummaryResponse(int TripId, int Processed, int Allowed, int OverrideAllowed, int Denied);

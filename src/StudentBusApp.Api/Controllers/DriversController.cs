@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StudentBusApp.Api.Data;
@@ -8,6 +9,7 @@ namespace StudentBusApp.Api.Controllers;
 
 [ApiController]
 [Route("api/drivers")]
+[Authorize]
 public class DriversController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -25,6 +27,7 @@ public class DriversController : ControllerBase
         return Ok(drivers);
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<DriverResponse>> Create([FromBody] CreateDriverRequest request)
     {
@@ -34,6 +37,7 @@ public class DriversController : ControllerBase
         return Ok(new DriverResponse(driver.Id, driver.Name, driver.Phone, driver.Active));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}/deactivate")]
     public async Task<IActionResult> Deactivate(int id)
     {

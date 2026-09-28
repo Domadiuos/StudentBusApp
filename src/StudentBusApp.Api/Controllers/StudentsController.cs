@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StudentBusApp.Api.Data;
@@ -10,6 +11,7 @@ namespace StudentBusApp.Api.Controllers;
 
 [ApiController]
 [Route("api/students")]
+[Authorize]
 public class StudentsController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -48,6 +50,7 @@ public class StudentsController : ControllerBase
         return Ok(new StudentResponse(s.Id, s.StudentCode, s.FullName, s.Grade, s.Class, s.Section, s.Active));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<StudentQrResponse>> Create([FromBody] CreateStudentRequest request)
     {
@@ -80,6 +83,7 @@ public class StudentsController : ControllerBase
 
     // Re-issue a QR token for a student (e.g. lost/compromised token).
     // The old token stops working immediately since QrToken is overwritten.
+    [Authorize(Roles = "Admin")]
     [HttpPost("{id:int}/reissue-qr")]
     public async Task<ActionResult<StudentQrResponse>> ReissueQr(int id)
     {
@@ -92,6 +96,7 @@ public class StudentsController : ControllerBase
         return Ok(new StudentQrResponse(student.Id, student.StudentCode, student.QrToken));
     }
 
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}/deactivate")]
     public async Task<IActionResult> Deactivate(int id)
     {
@@ -163,6 +168,7 @@ public class StudentsController : ControllerBase
     // the sheet itself (one file per grade in practice). Skips a row whose
     // FullName+Class already exists (active) so the same file can be
     // re-uploaded safely without creating duplicates.
+    [Authorize(Roles = "Admin")]
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<ImportSummary>> Import([FromForm] string grade, IFormFile file)
