@@ -4,7 +4,7 @@
   var TOKEN_KEY = "admin_token";
   var USER_KEY = "admin_user";
   var LOGIN_URL = "/admin/login.html";
-  var HOME_URL = "/admin/index.html";
+  var HOME_URL = "/admin/dashboard.html";
 
   function read(key) {
     return localStorage.getItem(key) || sessionStorage.getItem(key);

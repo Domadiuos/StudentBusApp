@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buses · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "buses" });
+  if (!main) return;
+  if (!Layout.requireAdmin(main)) return;
+
+  var isAdmin = Admin.isAdmin();
+  var allBuses = [];
+
+  main.innerHTML =
+    '<div class="page-header"><h1>Buses</h1><p>Manage school buses and transportation assignments.</p></div>' +
+    '<div class="toolbar">' +
+      '<input type="text" id="searchInput" placeholder="Search by vehicle number...">' +
+      '<select id="statusFilter">' +
+        '<option value="all">All statuses</option>' +
+        '<option value="Available">Available</option>' +
+        '<option value="OnTrip">On Trip</option>' +
+        '<option value="Maintenance">Maintenance</option>' +
+        '<option value="Inactive">Inactive</option>' +
+      '</select>' +
+      '<div class="spacer"></div>' +
+      (isAdmin ? '<button class="btn-create" id="addDriverBtn" style="background:var(--bg); color:var(--text); border:1px solid var(--border);">+ Add Driver</button>' : '') +
+      (isAdmin ? '<button class="btn-create" id="createBtn">+ Add Bus</button>' : '') +
+    '</div>' +
+    '<div class="section"><div id="tableWrap"></div></div>';
+
+  function tripTypeLabel(t) { return t === 1 ? "Morning" : t === 2 ? "Afternoon" : "—"; }
+  function fmtTime(iso) { return iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"; }
+
+  function tripStatusBadge(status) {
+    var cls = status === "Live" ? "live" : status === "Idle" ? "idle" : status === "Completed" ? "completed" : "notstarted";
+    var label = status === "NotStarted" ? "Not Started" : status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  function displayStatusBadge(status) {
+    var cls = status === "OnTrip" ? "ontrip" : status === "Available" ? "available" :
+              status === "Maintenance" ? "maintenance" : "notscheduled";
+    var label = status === "OnTrip" ? "On Trip" : status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  function tripsCell(trips) {
+    if (!trips.length) return '<span class="badge notscheduled">No trips today</span>';
+    return '<div class="trip-stack">' + trips.map(function (t) {
+      return '<div class="trip-cell">' +
+        '<span class="tc-main">' + t.routeName + ' · ' + tripTypeLabel(t.tripType) + '</span>' +
+        '<span class="tc-sub">' + (t.supervisorName || '—') + '</span>' +
+        tripStatusBadge(t.status) +
+      '</div>';
+    }).join("") + '</div>';
+  }
+
+  function renderTable(buses) {
+    var wrap = document.getElementById("tableWrap");
+    if (!buses.length) {
+      wrap.innerHTML = '<div class="empty-state">No buses match your filters.</div>';
+      return;
+    }
+    var rows = buses.map(function (b) {
+      var actions = '<a class="row-action" href="bus-details.html?id=' + b.id + '">View</a>';
+      if (isAdmin) {
+        var deactivateLabel = b.status === "Inactive" ? "Activate" : "Deactivate";
+        actions +=
+          ' <a class="row-action" href="#" data-edit="' + b.id + '">Edit</a>' +
+          ' <a class="row-action danger" href="#" data-toggle="' + b.id + '" data-status="' + b.status + '">' + deactivateLabel + '</a>';
+      }
+      return '<tr>' +
+        '<td>' + b.vehicleNumber + '</td>' +
+        '<td>' + tripsCell(b.todayTrips) + '</td>' +
+        '<td>' + b.seatCapacity + '</td>' +
+        '<td>' + displayStatusBadge(b.displayStatus) + '</td>' +
+        '<td><div class="row-actions">' + actions + '</div></td>' +
+      '</tr>';
+    }).join("");
+
+    wrap.innerHTML =
+      '<table><thead><tr>' +
+        '<th>Bus Number</th><th>Today\'s Trips</th><th>Seats</th><th>Status</th><th>Actions</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+
+    if (isAdmin) {
+      wrap.querySelectorAll("[data-edit]").forEach(function (a) {
+        a.addEventListener("click", function (e) { e.preventDefault(); openEditModal(parseInt(a.getAttribute("data-edit"), 10)); });
+      });
+      wrap.querySelectorAll("[data-toggle]").forEach(function (a) {
+        a.addEventListener("click", function (e) {
+          e.preventDefault();
+          var id = parseInt(a.getAttribute("data-toggle"), 10);
+          toggleStatus(id, a.getAttribute("data-status"));
+        });
+      });
+    }
+  }
+
+  function applyFilters() {
+    var q = document.getElementById("searchInput").value.trim().toLowerCase();
+    var status = document.getElementById("statusFilter").value;
+    var filtered = allBuses.filter(function (b) {
+      if (q && b.vehicleNumber.toLowerCase().indexOf(q) === -1) return false;
+      if (status !== "all" && b.displayStatus !== status) return false;
+      return true;
+    });
+    renderTable(filtered);
+  }
+  document.getElementById("searchInput").addEventListener("input", applyFilters);
+  document.getElementById("statusFilter").addEventListener("change", applyFilters);
+
+  async function loadBuses() {
+    var res = await Admin.authFetch("/api/buses");
+    allBuses = await res.json();
+    applyFilters();
+  }
+
+  /* ---- Add / Edit Bus modal ---- */
+  function openBusModal(title, sub, vehicleNumber, seatCapacity, onSave) {
+    var overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML =
+      '<div class="modal-panel">' +
+        '<h3>' + title + '</h3><p class="sub">' + sub + '</p>' +
+        '<div class="form-field"><label>Vehicle number</label><input type="text" id="mVehicle" value="' + (vehicleNumber || '').replace(/"/g, '&quot;') + '"></div>' +
+        '<div class="form-field"><label>Seat capacity</label><input type="number" id="mSeats" min="1" value="' + (seatCapacity || '') + '"></div>' +
+        '<div class="modal-error" id="mError"></div>' +
+        '<div class="modal-actions"><button class="btn-secondary-sm" id="mCancel">Cancel</button><button class="btn-primary-sm" id="mSave">Save</button></div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    function close() { document.body.removeChild(overlay); }
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+    document.getElementById("mCancel").addEventListener("click", close);
+    document.getElementById("mSave").addEventListener("click", async function () {
+      var vehicle = document.getElementById("mVehicle").value.trim();
+      var seats = parseInt(document.getElementById("mSeats").value, 10);
+      var errEl = document.getElementById("mError");
+      errEl.classList.remove("show");
+      if (!vehicle) { errEl.textContent = "Vehicle number is required."; errEl.classList.add("show"); return; }
+      if (!seats || seats <= 0) { errEl.textContent = "Seat capacity must be a positive number."; errEl.classList.add("show"); return; }
+      try {
+        await onSave(vehicle, seats);
+        close();
+        loadBuses();
+      } catch (err) {
+        errEl.textContent = err.message || "Something went wrong.";
+        errEl.classList.add("show");
+      }
+    });
+  }
+
+  if (isAdmin) {
+    document.getElementById("createBtn").addEventListener("click", function () {
+      openBusModal("Add Bus", "Register a new bus.", "", "", async function (vehicle, seats) {
+        var res = await Admin.authFetch("/api/buses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ vehicleNumber: vehicle, seatCapacity: seats })
+        });
+        if (!res.ok) throw new Error("Could not add bus.");
+      });
+    });
+  }
+
+  function openEditModal(id) {
+    var bus = allBuses.find(function (b) { return b.id === id; });
+    if (!bus) return;
+    openBusModal("Edit Bus", "Update the vehicle number or seat capacity.", bus.vehicleNumber, bus.seatCapacity, async function (vehicle, seats) {
+      var res = await Admin.authFetch("/api/buses/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vehicleNumber: vehicle, seatCapacity: seats })
+      });
+      if (!res.ok) throw new Error("Could not update bus.");
+    });
+  }
+
+  async function toggleStatus(id, currentStatus) {
+    var newStatus = currentStatus === "Inactive" ? "Active" : "Inactive";
+    if (newStatus === "Inactive" && !confirm("Deactivate this bus? It will be hidden from normal use.")) return;
+    var res = await Admin.authFetch("/api/buses/" + id + "/status", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: newStatus === "Active" ? 1 : 3 })
+    });
+    if (!res.ok) { alert("Could not update the bus's status."); return; }
+    loadBuses();
+  }
+
+  /* ---- Add Driver modal (standalone — not attached to a specific bus) ---- */
+  if (isAdmin) {
+    document.getElementById("addDriverBtn").addEventListener("click", function () {
+      var overlay = document.createElement("div");
+      overlay.className = "modal-overlay";
+      overlay.innerHTML =
+        '<div class="modal-panel">' +
+          '<h3>Add Driver</h3><p class="sub">Drivers are assigned to a specific trip, not tied to one bus.</p>' +
+          '<div class="form-field"><label>Full name</label><input type="text" id="dName"></div>' +
+          '<div class="form-field"><label>Phone</label><input type="text" id="dPhone"></div>' +
+          '<div class="modal-error" id="dError"></div>' +
+          '<div class="modal-actions"><button class="btn-secondary-sm" id="dCancel">Cancel</button><button class="btn-primary-sm" id="dSave">Save</button></div>' +
+        '</div>';
+      document.body.appendChild(overlay);
+      function close() { document.body.removeChild(overlay); }
+      overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+      document.getElementById("dCancel").addEventListener("click", close);
+      document.getElementById("dSave").addEventListener("click", async function () {
+        var name = document.getElementById("dName").value.trim();
+        var phone = document.getElementById("dPhone").value.trim();
+        var errEl = document.getElementById("dError");
+        errEl.classList.remove("show");
+        if (!name) { errEl.textContent = "Name is required."; errEl.classList.add("show"); return; }
+        try {
+          var res = await Admin.authFetch("/api/drivers", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: name, phone: phone })
+          });
+          if (!res.ok) throw new Error("Could not add driver.");
+          close();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.add("show");
+        }
+      });
+    });
+  }
+
+  try {
+    await loadBuses();
+  } catch (err) {
+    main.insertAdjacentHTML("beforeend", '<div class="empty-state">Could not load buses. ' + err.message + '</div>');
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routes · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "routes" });
+  if (!main) return;
+  if (!Layout.requireAdmin(main)) return;
+
+  var isAdmin = Admin.isAdmin();
+  var allRoutes = [];
+
+  main.innerHTML =
+    '<div class="page-header"><h1>Routes</h1><p>Create and manage student transportation routes.</p></div>' +
+    '<div class="toolbar">' +
+      '<input type="text" id="searchInput" placeholder="Search by route name...">' +
+      '<select id="statusFilter"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>' +
+      '<select id="tripFilter"><option value="all">Any trip type</option><option value="morning">Has Morning trip today</option><option value="afternoon">Has Afternoon trip today</option></select>' +
+      '<div class="spacer"></div>' +
+      (isAdmin ? '<button class="btn-create" id="createBtn">+ Create Route</button>' : '') +
+    '</div>' +
+    '<div class="section"><div id="tableWrap"></div></div>';
+
+  function tripBadge(info) {
+    var cls = info.status === "Live" ? "live" : info.status === "Idle" ? "idle" :
+              info.status === "Completed" ? "completed" : info.status === "NotStarted" ? "notstarted" : "notscheduled";
+    var label = info.status === "NotStarted" ? "Not Started" : info.status === "NotScheduled" ? "Not Scheduled" : info.status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  function tripCell(info) {
+    if (info.status === "NotScheduled") {
+      return '<div class="trip-cell">' + tripBadge(info) + '</div>';
+    }
+    return '<div class="trip-cell">' + tripBadge(info) +
+      '<span class="tc-main">' + (info.busVehicleNumber || '—') + '</span>' +
+      '<span class="tc-sub">' + (info.supervisorName || '—') + '</span>' +
+    '</div>';
+  }
+
+  function renderTable(routes) {
+    var wrap = document.getElementById("tableWrap");
+    if (!routes.length) {
+      wrap.innerHTML = '<div class="empty-state">No routes match your filters.</div>';
+      return;
+    }
+    var rows = routes.map(function (r) {
+      var statusBadge = r.active
+        ? '<span class="badge live"><span class="dot"></span>Active</span>'
+        : '<span class="badge notscheduled">Inactive</span>';
+
+      var actions = '<a class="row-action" href="route-details.html?id=' + r.id + '">View</a>';
+      if (isAdmin) {
+        actions +=
+          ' <a class="row-action" href="#" data-edit="' + r.id + '">Edit</a>' +
+          ' <a class="row-action danger" href="#" data-toggle="' + r.id + '" data-active="' + r.active + '">' +
+            (r.active ? 'Deactivate' : 'Activate') + '</a>';
+      }
+
+      return '<tr>' +
+        '<td>' + r.id + '</td>' +
+        '<td><a class="row-action" href="route-details.html?id=' + r.id + '">' + r.name + '</a></td>' +
+        '<td>' + tripCell(r.morningTrip) + '</td>' +
+        '<td>' + tripCell(r.afternoonTrip) + '</td>' +
+        '<td>' + statusBadge + '</td>' +
+        '<td><div class="row-actions">' + actions + '</div></td>' +
+      '</tr>';
+    }).join("");
+
+    wrap.innerHTML =
+      '<table><thead><tr>' +
+        '<th>Route</th><th>Route Name</th><th>Morning</th><th>Afternoon</th><th>Status</th><th>Actions</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+
+    if (isAdmin) {
+      wrap.querySelectorAll("[data-edit]").forEach(function (a) {
+        a.addEventListener("click", function (e) {
+          e.preventDefault();
+          openEditModal(parseInt(a.getAttribute("data-edit"), 10));
+        });
+      });
+      wrap.querySelectorAll("[data-toggle]").forEach(function (a) {
+        a.addEventListener("click", function (e) {
+          e.preventDefault();
+          var id = parseInt(a.getAttribute("data-toggle"), 10);
+          var currentlyActive = a.getAttribute("data-active") === "true";
+          toggleActive(id, currentlyActive);
+        });
+      });
+    }
+  }
+
+  function applyFilters() {
+    var q = document.getElementById("searchInput").value.trim().toLowerCase();
+    var status = document.getElementById("statusFilter").value;
+    var tripType = document.getElementById("tripFilter").value;
+
+    var filtered = allRoutes.filter(function (r) {
+      if (q && r.name.toLowerCase().indexOf(q) === -1) return false;
+      if (status === "active" && !r.active) return false;
+      if (status === "inactive" && r.active) return false;
+      if (tripType === "morning" && r.morningTrip.status === "NotScheduled") return false;
+      if (tripType === "afternoon" && r.afternoonTrip.status === "NotScheduled") return false;
+      return true;
+    });
+    renderTable(filtered);
+  }
+
+  document.getElementById("searchInput").addEventListener("input", applyFilters);
+  document.getElementById("statusFilter").addEventListener("change", applyFilters);
+  document.getElementById("tripFilter").addEventListener("change", applyFilters);
+
+  async function loadRoutes() {
+    var res = await Admin.authFetch("/api/routes");
+    allRoutes = await res.json();
+    applyFilters();
+  }
+
+  /* ---- Create / Edit modal ---- */
+  function openModal(title, sub, name, description, onSave) {
+    var overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML =
+      '<div class="modal-panel">' +
+        '<h3>' + title + '</h3><p class="sub">' + sub + '</p>' +
+        '<div class="form-field"><label>Route name</label><input type="text" id="mName" value="' + (name || '').replace(/"/g, '&quot;') + '"></div>' +
+        '<div class="form-field"><label>Description (optional)</label><textarea id="mDesc">' + (description || '') + '</textarea></div>' +
+        '<div class="modal-error" id="mError"></div>' +
+        '<div class="modal-actions">' +
+          '<button class="btn-secondary-sm" id="mCancel">Cancel</button>' +
+          '<button class="btn-primary-sm" id="mSave">Save</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+
+    function close() { document.body.removeChild(overlay); }
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+    document.getElementById("mCancel").addEventListener("click", close);
+    document.getElementById("mSave").addEventListener("click", async function () {
+      var nameVal = document.getElementById("mName").value.trim();
+      var descVal = document.getElementById("mDesc").value.trim();
+      var errEl = document.getElementById("mError");
+      errEl.classList.remove("show");
+
+      if (!nameVal) {
+        errEl.textContent = "Route name is required.";
+        errEl.classList.add("show");
+        return;
+      }
+      try {
+        await onSave(nameVal, descVal || null);
+        close();
+        loadRoutes();
+      } catch (err) {
+        errEl.textContent = err.message || "Something went wrong.";
+        errEl.classList.add("show");
+      }
+    });
+  }
+
+  if (isAdmin) {
+    document.getElementById("createBtn").addEventListener("click", function () {
+      openModal("Create Route", "Add a new transportation route.", "", "", async function (name, description) {
+        var res = await Admin.authFetch("/api/routes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name, description: description })
+        });
+        if (!res.ok) throw new Error((await res.json().catch(function () { return null; })) || "Could not create route.");
+      });
+    });
+  }
+
+  function openEditModal(id) {
+    var route = allRoutes.find(function (r) { return r.id === id; });
+    if (!route) return;
+    openModal("Edit Route", "Update the route's name or description.", route.name, route.description, async function (name, description) {
+      var res = await Admin.authFetch("/api/routes/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name, description: description })
+      });
+      if (!res.ok) throw new Error("Could not update route.");
+    });
+  }
+
+  async function toggleActive(id, currentlyActive) {
+    var action = currentlyActive ? "deactivate" : "activate";
+    if (currentlyActive && !confirm("Deactivate this route? It will be hidden from normal use.")) return;
+    var res = await Admin.authFetch("/api/routes/" + id + "/" + action, { method: "PUT" });
+    if (!res.ok) { alert("Could not update the route's status."); return; }
+    loadRoutes();
+  }
+
+  try {
+    await loadRoutes();
+  } catch (err) {
+    main.insertAdjacentHTML("beforeend", '<div class="empty-state">Could not load routes. ' + err.message + '</div>');
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bus Details · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "buses" });
+  if (!main) return;
+  if (!Layout.requireAdmin(main)) return;
+
+  var isAdmin = Admin.isAdmin();
+  var params = new URLSearchParams(window.location.search);
+  var busId = params.get("id");
+
+  if (!busId) {
+    main.innerHTML = '<div class="empty-state">No bus specified. <a class="row-action" href="buses.html">Back to Buses</a></div>';
+    return;
+  }
+  main.innerHTML = '<div class="empty-state">Loading bus…</div>';
+
+  function tripTypeLabel(t) { return t === 1 ? "Morning" : t === 2 ? "Afternoon" : "—"; }
+  function fmtTime(iso) { return iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"; }
+
+  function tripStatusBadge(status) {
+    var cls = status === "Live" ? "live" : status === "Idle" ? "idle" : status === "Completed" ? "completed" : "notstarted";
+    var label = status === "NotStarted" ? "Not Started" : status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  function displayStatusBadge(status) {
+    var cls = status === "OnTrip" ? "ontrip" : status === "Available" ? "available" :
+              status === "Maintenance" ? "maintenance" : "notscheduled";
+    var label = status === "OnTrip" ? "On Trip" : status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  function render(bus) {
+    main.innerHTML =
+      '<div class="page-header">' +
+        '<h1>' + bus.vehicleNumber + ' ' + displayStatusBadge(bus.displayStatus) + '</h1>' +
+        '<p>' + bus.seatCapacity + ' seats</p>' +
+      '</div>' +
+
+      '<div class="section">' +
+        '<div class="section-header"><h2>Current Trip</h2></div>' +
+        '<div id="currentTripWrap" style="padding: 18px 20px;"></div>' +
+      '</div>' +
+
+      '<div class="section">' +
+        '<div class="section-header"><h2>Today\'s Trips</h2><span class="count">' + bus.todayTrips.length + '</span></div>' +
+        '<div id="tripsWrap"></div>' +
+      '</div>' +
+
+      (isAdmin ?
+        '<div class="section">' +
+          '<div class="section-header"><h2>Actions</h2></div>' +
+          '<div style="padding:18px 20px; display:flex; gap:12px;">' +
+            '<button class="btn-create" id="editBtn">Edit Bus</button>' +
+            '<button class="btn-create" style="background:var(--red);" id="toggleBtn">' +
+              (bus.status === "Inactive" ? 'Activate Bus' : 'Deactivate Bus') +
+            '</button>' +
+          '</div>' +
+        '</div>'
+      : '') +
+      '<a class="row-action" href="buses.html">← Back to Buses</a>';
+
+    var ctWrap = document.getElementById("currentTripWrap");
+    if (!bus.currentTrip) {
+      ctWrap.innerHTML = '<div class="empty-state">No trip today.</div>';
+    } else {
+      var t = bus.currentTrip;
+      ctWrap.innerHTML =
+        '<div class="card-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom:0;">' +
+          '<div class="stat-card"><div class="label">Route</div><div class="value" style="font-size:16px;">' + t.routeName + ' · ' + tripTypeLabel(t.tripType) + '</div></div>' +
+          '<div class="stat-card"><div class="label">Supervisor</div><div class="value" style="font-size:16px;">' + (t.supervisorName || '—') + '</div></div>' +
+          '<div class="stat-card"><div class="label">Start Time</div><div class="value" style="font-size:16px;">' + fmtTime(t.startedAtUtc) + '</div></div>' +
+          '<div class="stat-card"><div class="label">Status</div><div style="margin-top:6px;">' + tripStatusBadge(t.status) + '</div></div>' +
+        '</div>' +
+        '<div class="card-grid" style="grid-template-columns: repeat(3, 1fr); margin-top:14px; margin-bottom:0;">' +
+          '<div class="stat-card"><div class="label">Allowed</div><div class="value accent">' + t.allowed + '</div></div>' +
+          '<div class="stat-card"><div class="label">Not Allowed</div><div class="value" style="color:var(--red);">' + t.notAllowed + '</div></div>' +
+          '<div class="stat-card"><div class="label">Manual Overrides</div><div class="value" style="color:var(--amber);">' + t.overrides + '</div></div>' +
+        '</div>' +
+        '<div style="margin-top:14px;"><a class="row-action" href="trip-details.html?id=' + t.tripId + '">View Current Trip →</a></div>';
+    }
+
+    var tripsWrap = document.getElementById("tripsWrap");
+    if (!bus.todayTrips.length) {
+      tripsWrap.innerHTML = '<div class="empty-state">No trips scheduled for today.</div>';
+    } else {
+      var rows = bus.todayTrips.map(function (t) {
+        return '<tr>' +
+          '<td>' + tripTypeLabel(t.tripType) + '</td>' +
+          '<td>' + t.routeName + '</td>' +
+          '<td>' + (t.driverName || '—') + '</td>' +
+          '<td>' + (t.supervisorName || '—') + '</td>' +
+          '<td>' + fmtTime(t.startedAtUtc) + '</td>' +
+          '<td>' + t.processed + '</td>' +
+          '<td>' + tripStatusBadge(t.status) + '</td>' +
+          '<td><a class="row-action" href="trip-details.html?id=' + t.tripId + '">View Details</a></td>' +
+        '</tr>';
+      }).join("");
+      tripsWrap.innerHTML =
+        '<table><thead><tr>' +
+          '<th>Trip</th><th>Route</th><th>Driver</th><th>Supervisor</th><th>Start</th><th>Processed</th><th>Status</th><th></th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table>';
+    }
+
+    if (isAdmin) {
+      document.getElementById("editBtn").addEventListener("click", function () { openEditModal(bus); });
+      document.getElementById("toggleBtn").addEventListener("click", function () { toggleStatus(bus); });
+    }
+  }
+
+  function openEditModal(bus) {
+    var overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML =
+      '<div class="modal-panel">' +
+        '<h3>Edit Bus</h3><p class="sub">Update the vehicle number or seat capacity.</p>' +
+        '<div class="form-field"><label>Vehicle number</label><input type="text" id="mVehicle" value="' + bus.vehicleNumber.replace(/"/g, '&quot;') + '"></div>' +
+        '<div class="form-field"><label>Seat capacity</label><input type="number" id="mSeats" min="1" value="' + bus.seatCapacity + '"></div>' +
+        '<div class="modal-error" id="mError"></div>' +
+        '<div class="modal-actions"><button class="btn-secondary-sm" id="mCancel">Cancel</button><button class="btn-primary-sm" id="mSave">Save</button></div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    function close() { document.body.removeChild(overlay); }
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+    document.getElementById("mCancel").addEventListener("click", close);
+    document.getElementById("mSave").addEventListener("click", async function () {
+      var vehicle = document.getElementById("mVehicle").value.trim();
+      var seats = parseInt(document.getElementById("mSeats").value, 10);
+      var errEl = document.getElementById("mError");
+      if (!vehicle) { errEl.textContent = "Vehicle number is required."; errEl.classList.add("show"); return; }
+      if (!seats || seats <= 0) { errEl.textContent = "Seat capacity must be a positive number."; errEl.classList.add("show"); return; }
+      try {
+        var res = await Admin.authFetch("/api/buses/" + bus.id, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ vehicleNumber: vehicle, seatCapacity: seats })
+        });
+        if (!res.ok) throw new Error("Could not update bus.");
+        close();
+        loadAndRender();
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.add("show");
+      }
+    });
+  }
+
+  async function toggleStatus(bus) {
+    var newStatus = bus.status === "Inactive" ? "Active" : "Inactive";
+    if (newStatus === "Inactive" && !confirm("Deactivate this bus? It will be hidden from normal use.")) return;
+    var res = await Admin.authFetch("/api/buses/" + bus.id + "/status", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: newStatus === "Active" ? 1 : 3 })
+    });
+    if (!res.ok) { alert("Could not update the bus's status."); return; }
+    loadAndRender();
+  }
+
+  async function loadAndRender() {
+    try {
+      var res = await Admin.authFetch("/api/buses/" + busId);
+      if (res.status === 404) {
+        main.innerHTML = '<div class="empty-state">Bus not found. <a class="row-action" href="buses.html">Back to Buses</a></div>';
+        return;
+      }
+      render(await res.json());
+    } catch (err) {
+      main.innerHTML = '<div class="empty-state">Could not load this bus. ' + err.message + '</div>';
+    }
+  }
+
+  loadAndRender();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "dashboard" });
+  if (!main) return;
+  if (!Layout.requireAdmin(main)) return;
+
+  main.innerHTML =
+    '<div class="page-header"><h1>Dashboard</h1><p>School transportation overview for today</p></div>' +
+    '<div class="card-grid" id="cards"></div>' +
+    '<div class="section">' +
+      '<div class="section-header"><h2>Live Trips</h2><a class="link-action" href="#" id="viewLiveOps">View Live Operations →</a></div>' +
+      '<div id="liveTripsWrap"></div>' +
+    '</div>' +
+    '<div class="section">' +
+      '<div class="section-header"><h2>Attention Required</h2><span class="count" id="attnCount"></span></div>' +
+      '<div id="attnWrap"></div>' +
+    '</div>';
+
+  // "View Live Operations" and each row's "View Details" point to pages
+  // that will exist once the Live Operations / Trip Details / Exception
+  // Details batches are built. Until then they 404 — expected mid-build.
+  document.getElementById("viewLiveOps").setAttribute("href", "live-operations.html");
+
+  function tripTypeLabel(t) { return t === 1 ? "Morning" : t === 2 ? "Afternoon" : "—"; }
+
+  function statusBadge(status) {
+    var cls = status === "Live" ? "live" : status === "Idle" ? "idle" : "notstarted";
+    var label = status === "NotStarted" ? "Not Started" : status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  var EXCEPTION_LABELS = {
+    Denied: "Boarding Denied",
+    InvalidQr: "Invalid QR",
+    StudentInactive: "Student Inactive",
+    InvalidTrip: "Invalid Trip"
+  };
+
+  function fmtTime(iso) {
+    return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderCards(s) {
+    var cards = [
+      { label: "Active Trips", value: s.activeTrips, cls: "" },
+      { label: "Students Processed", value: s.processed, cls: "" },
+      { label: "Allowed", value: s.allowed, cls: "accent" },
+      { label: "Not Allowed", value: s.notAllowed, cls: "danger" },
+      { label: "Manual Overrides", value: s.overrides, cls: "warn" }
+    ];
+    document.getElementById("cards").innerHTML = cards.map(function (c) {
+      return '<div class="stat-card ' + c.cls + '"><div class="label">' + c.label + '</div><div class="value">' + c.value + '</div></div>';
+    }).join("");
+  }
+
+  function renderLiveTrips(trips) {
+    var wrap = document.getElementById("liveTripsWrap");
+    if (!trips.length) {
+      wrap.innerHTML = '<div class="empty-state">No trips recorded yet today.</div>';
+      return;
+    }
+    var rows = trips.map(function (t) {
+      return '<tr>' +
+        '<td>' + tripTypeLabel(t.tripType) + '</td>' +
+        '<td>' + t.routeName + '</td>' +
+        '<td>' + (t.busVehicleNumber || '—') + '</td>' +
+        '<td>' + (t.supervisorName || '—') + '</td>' +
+        '<td>' + t.processed + '</td>' +
+        '<td>' + statusBadge(t.status) + '</td>' +
+        '<td><a class="row-action" href="trip-details.html?id=' + t.tripId + '">View Details</a></td>' +
+      '</tr>';
+    }).join("");
+    wrap.innerHTML =
+      '<table><thead><tr>' +
+        '<th>Trip</th><th>Route</th><th>Bus</th><th>Supervisor</th>' +
+        '<th>Processed</th><th>Status</th><th></th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function renderAttention(items) {
+    var wrap = document.getElementById("attnWrap");
+    document.getElementById("attnCount").textContent = items.length + (items.length === 1 ? " item" : " items");
+    if (!items.length) {
+      wrap.innerHTML = '<div class="empty-state">Nothing needs attention right now.</div>';
+      return;
+    }
+    var rows = items.slice(0, 8).map(function (i) {
+      var trip = i.routeName ? (i.routeName + (i.tripType ? " · " + tripTypeLabel(i.tripType) : "")) : "—";
+      return '<tr>' +
+        '<td>' + (i.studentName || 'Unknown') + '</td>' +
+        '<td>' + trip + '</td>' +
+        '<td>' + fmtTime(i.createdAtUtc) + '</td>' +
+        '<td><span class="issue-kind">' + (EXCEPTION_LABELS[i.kind] || i.kind) + '</span></td>' +
+        '<td><a class="row-action" href="exception-details.html?key=' + encodeURIComponent(i.key) + '">View Details</a></td>' +
+      '</tr>';
+    }).join("");
+    wrap.innerHTML =
+      '<table><thead><tr>' +
+        '<th>Student</th><th>Trip</th><th>Time</th><th>Issue</th><th></th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  try {
+    var [summaryRes, liveRes, excRes] = await Promise.all([
+      Admin.authFetch("/api/dashboard"),
+      Admin.authFetch("/api/dashboard/live"),
+      Admin.authFetch("/api/exceptions?limit=8")
+    ]);
+    renderCards(await summaryRes.json());
+    renderLiveTrips(await liveRes.json());
+    renderAttention(await excRes.json());
+  } catch (err) {
+    main.insertAdjacentHTML("beforeend", '<div class="empty-state">Could not load dashboard data. ' + err.message + '</div>');
+  }
+})();
+</script>
+</body>
+</html>

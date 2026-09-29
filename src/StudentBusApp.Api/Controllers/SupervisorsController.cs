@@ -92,6 +92,15 @@ public class SupervisorsController : ControllerBase
         return NoContent();
     }
 
+    [Authorize(Roles = "Admin")]
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<SupervisorResponse>> GetById(int id)
+    {
+        var s = await _db.Supervisors.FindAsync(id);
+        if (s is null) return NotFound();
+        return Ok(new SupervisorResponse(s.Id, s.Name, s.Phone, s.Username, s.Active, s.Role.ToString()));
+    }
+
     [HttpPatch("{id}/password")]
     public async Task<IActionResult> ChangePassword(int id, [FromBody] ChangePasswordRequest request)
     {

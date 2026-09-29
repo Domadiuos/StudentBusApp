@@ -9,3 +9,14 @@ public record TripResponse(int Id, int RouteId, string RouteName, TripType TripT
 // Trip boarding summary, computed from the database at request time —
 // accurate even if the supervisor's client reloads mid-trip.
 public record TripSummaryResponse(int TripId, int Processed, int Allowed, int OverrideAllowed, int Denied);
+
+public record TripDetailResponse(
+    int Id, int RouteId, string RouteName, TripType TripType, DateOnly Date,
+    int? BusId, string? BusVehicleNumber,
+    int? DriverId, string? DriverName,
+    int? SupervisorId, string? SupervisorName,
+    int Processed, int Allowed, int OverrideAllowed, int Denied,
+    DateTime? StartedAt, DateTime? EndedAt);
+
+// Returned by /start and /end — just enough to confirm the new lifecycle state.
+public record TripLifecycleResponse(int TripId, DateTime? StartedAt, DateTime? EndedAt);

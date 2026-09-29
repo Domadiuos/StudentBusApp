@@ -974,7 +974,27 @@ $("changeTripBtn").onclick = () => {
   showTripSelect();
 };
 
-$("startScanningReadyBtn").onclick = () => {
+$("startScanningReadyBtn").onclick = async () => {
+  const btn = $("startScanningReadyBtn");
+  btn.disabled = true;
+  try {
+    const res = await authFetch(`${API}/api/trips/${selectedTripId}/start`, { method: "POST" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      // Tolerate "already started" — e.g. the app was reloaded mid-trip —
+      // and just proceed to the scanner. Any other failure blocks starting.
+      if (!data || data.code !== "AlreadyStarted") {
+        alert("Could not start the trip: " + (data && data.message ? data.message : "Unknown error."));
+        btn.disabled = false;
+        return;
+      }
+    }
+  } catch (e) {
+    btn.disabled = false;
+    return; // authFetch already redirects to login on session expiry
+  }
+  btn.disabled = false;
+
   hideAllScreens();
   $("mainScreen").classList.remove("hidden");
   $("scannerRouteName").textContent = selectedRouteName || "—";
@@ -1248,9 +1268,25 @@ $("scanNextBtn").onclick = () => {
   startScanning();
 };
 
-$("endTripBtn").onclick = () => {
+$("endTripBtn").onclick = async () => {
   const ok = confirm("End this trip and return to trip selection?");
   if (!ok) return;
+
+  const btn = $("endTripBtn");
+  btn.disabled = true;
+  try {
+    const res = await authFetch(`${API}/api/trips/${selectedTripId}/end`, { method: "POST" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      // Fail open: a network hiccup here shouldn't trap the supervisor on
+      // this screen at the end of their physical shift.
+      alert("Could not end the trip: " + (data && data.message ? data.message : "Unknown error.") + "\n\nReturning to trip selection anyway.");
+    }
+  } catch (e) {
+    // authFetch already redirected on session expiry; otherwise fall through.
+  }
+  btn.disabled = false;
+
   stopScan();
   showTripSelect();
 };

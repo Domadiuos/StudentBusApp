@@ -20,10 +20,26 @@ public class BoardingController : ControllerBase
     public async Task<ActionResult<ScanResponse>> Scan([FromBody] ScanRequest request)
     {
         var student = await _db.Students.FirstOrDefaultAsync(s => s.QrToken == request.QrToken && s.Active);
-        if (student is null) return NotFound("QR token not recognized, or student is inactive.");
+        if (student is null)
+        {
+            var inactiveId = await _db.Students
+                .Where(s => s.QrToken == request.QrToken)
+                .Select(s => (int?)s.Id)
+                .FirstOrDefaultAsync();
+
+            await LogScanAttemptAsync(
+                inactiveId is null ? ScanFailureReason.InvalidQr : ScanFailureReason.StudentInactive,
+                request.QrToken, request.TripId, inactiveId);
+
+            return NotFound("QR token not recognized, or student is inactive.");
+        }
 
         var trip = await _db.Trips.Include(t => t.Route).FirstOrDefaultAsync(t => t.Id == request.TripId);
-        if (trip is null) return BadRequest("TripId does not exist.");
+        if (trip is null)
+        {
+            await LogScanAttemptAsync(ScanFailureReason.InvalidTrip, request.QrToken, request.TripId, student.Id);
+            return BadRequest("TripId does not exist.");
+        }
 
         var supervisorId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -115,6 +131,42 @@ public class BoardingController : ControllerBase
         return Ok(new ScanResponse(
             boardingEvent.Id, student.Id, student.FullName, student.StudentCode,
             boardingEvent.TripType, boardingEvent.Result, message));
+    }
+
+    // Records a scan that never became a BoardingEvent so it can show up under
+    // "Attention Required". Best-effort: failing to log must never change the
+    // scan's own response.
+    private async Task LogScanAttemptAsync(ScanFailureReason reason, string? qrToken, int tripId, int? studentId)
+    {
+        try
+        {
+            int? supervisorId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var sid) ? sid : null;
+
+            string? tokenHash = null;
+            if (!string.IsNullOrEmpty(qrToken))
+            {
+                var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(qrToken));
+                tokenHash = Convert.ToHexString(bytes)[..12];
+            }
+
+            var local = DateTime.Now;
+            _db.ScanAttempts.Add(new ScanAttempt
+            {
+                Reason = reason,
+                QrTokenHash = tokenHash,
+                StudentId = studentId,
+                TripId = tripId,
+                SupervisorId = supervisorId,
+                Date = DateOnly.FromDateTime(local),
+                Time = TimeOnly.FromDateTime(local)
+            });
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            HttpContext.RequestServices.GetService<ILogger<BoardingController>>()
+                ?.LogError(ex, "Failed to record scan attempt ({Reason})", reason);
+        }
     }
 
     // Supervisor manually allows a student through after a Denied result.

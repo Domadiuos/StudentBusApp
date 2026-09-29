@@ -92,6 +92,8 @@ namespace StudentBusApp.Api.Migrations
 
                     b.HasIndex("TripId");
 
+                    b.HasIndex("Date", "Result");
+
                     b.HasIndex("StudentId", "Date", "TripType")
                         .IsUnique();
 
@@ -166,6 +168,50 @@ namespace StudentBusApp.Api.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Routes");
+                });
+
+            modelBuilder.Entity("StudentBusApp.Api.Models.ScanAttempt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("QrTokenHash")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("StudentId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SupervisorId")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("Time")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<int?>("TripId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("SupervisorId");
+
+                    b.HasIndex("Date", "CreatedAt");
+
+                    b.ToTable("ScanAttempts");
                 });
 
             modelBuilder.Entity("StudentBusApp.Api.Models.Session", b =>
@@ -305,8 +351,14 @@ namespace StudentBusApp.Api.Migrations
                     b.Property<int?>("DriverId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("RouteId")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("SupervisorId")
                         .HasColumnType("integer");
@@ -317,6 +369,8 @@ namespace StudentBusApp.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BusId");
+
+                    b.HasIndex("Date");
 
                     b.HasIndex("DriverId");
 
@@ -361,6 +415,23 @@ namespace StudentBusApp.Api.Migrations
                     b.Navigation("Supervisor");
 
                     b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("StudentBusApp.Api.Models.ScanAttempt", b =>
+                {
+                    b.HasOne("StudentBusApp.Api.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("StudentBusApp.Api.Models.Supervisor", "Supervisor")
+                        .WithMany()
+                        .HasForeignKey("SupervisorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Student");
+
+                    b.Navigation("Supervisor");
                 });
 
             modelBuilder.Entity("StudentBusApp.Api.Models.Session", b =>

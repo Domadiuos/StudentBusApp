@@ -27,7 +27,6 @@ public class TripsController : ControllerBase
         return Ok(trips);
     }
 
-    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<TripResponse>> Create([FromBody] CreateTripRequest request)
     {
@@ -58,6 +57,45 @@ public class TripsController : ControllerBase
         return Ok(new TripResponse(trip.Id, trip.RouteId, route.Name, trip.TripType, trip.Date, trip.BusId, trip.DriverId, trip.SupervisorId));
     }
 
+    // Marks the trip as physically started. Idempotency: calling this twice
+    // returns 400 with code "AlreadyStarted" instead of silently resetting
+    // the timestamp, so a reloaded app can detect "already running" and
+    // just proceed to the scanner instead of erroring out.
+    [HttpPost("{id:int}/start")]
+    public async Task<ActionResult<TripLifecycleResponse>> Start(int id)
+    {
+        var trip = await _db.Trips.FindAsync(id);
+        if (trip is null) return NotFound();
+
+        if (trip.StartedAt is not null)
+            return BadRequest(new { code = "AlreadyStarted", message = "Trip has already been started." });
+
+        trip.StartedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return Ok(new TripLifecycleResponse(trip.Id, trip.StartedAt, trip.EndedAt));
+    }
+
+    // Marks the trip as finished. Only the supervisor's explicit "End Trip"
+    // action calls this — a trip never auto-completes from inactivity, it
+    // only goes Idle (see DashboardController's live-status logic).
+    [HttpPost("{id:int}/end")]
+    public async Task<ActionResult<TripLifecycleResponse>> End(int id)
+    {
+        var trip = await _db.Trips.FindAsync(id);
+        if (trip is null) return NotFound();
+
+        if (trip.StartedAt is null)
+            return BadRequest(new { code = "NotStarted", message = "Trip has not been started yet." });
+        if (trip.EndedAt is not null)
+            return BadRequest(new { code = "AlreadyEnded", message = "Trip has already been ended." });
+
+        trip.EndedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return Ok(new TripLifecycleResponse(trip.Id, trip.StartedAt, trip.EndedAt));
+    }
+
     // Boarding summary for one trip — used by the End Trip confirmation
     // sheet. Computed live from BoardingEvents so it stays accurate even
     // if the supervisor's browser session was reloaded mid-trip.
@@ -77,5 +115,35 @@ public class TripsController : ControllerBase
         var denied = events.Count(r => r == BoardingResult.Denied);
 
         return Ok(new TripSummaryResponse(id, events.Count, allowed, overrideAllowed, denied));
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<TripDetailResponse>> GetById(int id)
+    {
+        var trip = await _db.Trips
+            .Include(t => t.Route)
+            .Include(t => t.Bus)
+            .Include(t => t.Driver)
+            .Include(t => t.Supervisor)
+            .FirstOrDefaultAsync(t => t.Id == id);
+
+        if (trip is null) return NotFound();
+
+        var events = await _db.BoardingEvents
+            .Where(b => b.TripId == id)
+            .Select(b => b.Result)
+            .ToListAsync();
+
+        var allowed = events.Count(r => r == BoardingResult.Allowed);
+        var overrideAllowed = events.Count(r => r == BoardingResult.OverrideAllowed);
+        var denied = events.Count(r => r == BoardingResult.Denied);
+
+        return Ok(new TripDetailResponse(
+            trip.Id, trip.RouteId, trip.Route!.Name, trip.TripType, trip.Date,
+            trip.BusId, trip.Bus?.VehicleNumber,
+            trip.DriverId, trip.Driver?.Name,
+            trip.SupervisorId, trip.Supervisor?.Name,
+            events.Count, allowed, overrideAllowed, denied,
+            trip.StartedAt, trip.EndedAt));
     }
 }

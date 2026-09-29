@@ -17,4 +17,9 @@ public class Trip
 
     public TripType TripType { get; set; }
     public DateOnly Date { get; set; }
+
+    // Set once, only by the supervisor's own "Start Scanning" / "End Trip"
+    // actions in the field app — never inferred from scan activity.
+    public DateTime? StartedAt { get; set; }
+    public DateTime? EndedAt { get; set; }
 }

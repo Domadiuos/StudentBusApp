@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<BoardingEvent> BoardingEvents => Set<BoardingEvent>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<ScanAttempt> ScanAttempts => Set<ScanAttempt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -82,6 +83,27 @@ public class AppDbContext : DbContext
                 .HasForeignKey(a => a.SupervisorId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
+
+        modelBuilder.Entity<ScanAttempt>(e =>
+        {
+            e.Property(a => a.QrTokenHash).HasMaxLength(16);
+            e.HasIndex(a => new { a.Date, a.CreatedAt });
+
+            e.HasOne(a => a.Student)
+                .WithMany()
+                .HasForeignKey(a => a.StudentId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            e.HasOne(a => a.Supervisor)
+                .WithMany()
+                .HasForeignKey(a => a.SupervisorId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Indexes for the dashboard queries (filter by day / by trip).
+        modelBuilder.Entity<BoardingEvent>().HasIndex(b => b.TripId);
+        modelBuilder.Entity<BoardingEvent>().HasIndex(b => new { b.Date, b.Result });
+        modelBuilder.Entity<Trip>().HasIndex(t => t.Date);
 
         modelBuilder.Entity<Session>(e =>
         {

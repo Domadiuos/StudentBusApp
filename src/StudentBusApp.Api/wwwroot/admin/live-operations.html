@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Operations · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "live" });
+  if (!main) return;
+  if (!Layout.requireAdmin(main)) return;
+
+  main.innerHTML =
+    '<div class="page-header"><h1>Live Operations</h1><p>Monitor active trips and boarding activity in real time.</p></div>' +
+    '<div class="card-grid" id="cards"></div>' +
+    '<div class="section">' +
+      '<div class="section-header"><h2>Active Trips</h2><span class="count" id="tripsCount"></span></div>' +
+      '<div id="tripsWrap"></div>' +
+    '</div>' +
+    '<div class="section">' +
+      '<div class="section-header"><h2>Recent Boarding Activity</h2><span class="count" id="activityCount"></span></div>' +
+      '<div id="activityWrap"></div>' +
+    '</div>';
+
+  function tripTypeLabel(t) { return t === 1 ? "Morning" : t === 2 ? "Afternoon" : "—"; }
+  function fmtTime(iso) { return iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"; }
+
+  function statusBadge(status) {
+    var cls = status === "Live" ? "live" : status === "Idle" ? "idle" : status === "Completed" ? "completed" : "notstarted";
+    var label = status === "NotStarted" ? "Not Started" : status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  // Reuses the live/idle/notstarted badge palette (green/amber/neutral)
+  // for boarding results rather than inventing a fourth color set.
+  var RESULT_LABELS = { Allowed: "Allowed", Denied: "Not Allowed", OverrideAllowed: "Manual Override" };
+  var RESULT_CLASS = { Allowed: "live", Denied: "notstarted", OverrideAllowed: "idle" };
+
+  function resultBadge(result) {
+    var cls = RESULT_CLASS[result] || "notstarted";
+    return '<span class="badge ' + cls + '">' + (RESULT_LABELS[result] || result) + '</span>';
+  }
+
+  function renderCards(summary, currentlyBoarding) {
+    var cards = [
+      { label: "Active Trips", value: summary.activeTrips, cls: "" },
+      { label: "Currently Boarding", value: currentlyBoarding, cls: "accent" },
+      { label: "Students Processed", value: summary.processed, cls: "" },
+      { label: "Attention Required", value: summary.attentionRequired, cls: "danger" }
+    ];
+    document.getElementById("cards").innerHTML = cards.map(function (c) {
+      return '<div class="stat-card ' + c.cls + '"><div class="label">' + c.label + '</div><div class="value">' + c.value + '</div></div>';
+    }).join("");
+  }
+
+  function renderTrips(trips) {
+    document.getElementById("tripsCount").textContent = trips.length + (trips.length === 1 ? " trip" : " trips");
+    var wrap = document.getElementById("tripsWrap");
+    if (!trips.length) {
+      wrap.innerHTML = '<div class="empty-state">No trips scheduled for today.</div>';
+      return;
+    }
+    var rows = trips.map(function (t) {
+      return '<tr>' +
+        '<td>' + tripTypeLabel(t.tripType) + '</td>' +
+        '<td>' + t.routeName + '</td>' +
+        '<td>' + (t.busVehicleNumber || '—') + '</td>' +
+        '<td>' + (t.supervisorName || '—') + '</td>' +
+        '<td>' + fmtTime(t.startedAtUtc) + '</td>' +
+        '<td>' + t.processed + '</td>' +
+        '<td>' + t.allowed + '</td>' +
+        '<td>' + t.notAllowed + '</td>' +
+        '<td>' + t.overrides + '</td>' +
+        '<td>' + statusBadge(t.status) + '</td>' +
+        '<td><a class="row-action" href="trip-details.html?id=' + t.tripId + '">View Details</a></td>' +
+      '</tr>';
+    }).join("");
+    wrap.innerHTML =
+      '<table><thead><tr>' +
+        '<th>Trip</th><th>Route</th><th>Bus</th><th>Supervisor</th><th>Start Time</th>' +
+        '<th>Processed</th><th>Allowed</th><th>Not Allowed</th><th>Overrides</th>' +
+        '<th>Status</th><th></th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function renderActivity(items) {
+    document.getElementById("activityCount").textContent = items.length + (items.length === 1 ? " event" : " events");
+    var wrap = document.getElementById("activityWrap");
+    if (!items.length) {
+      wrap.innerHTML = '<div class="empty-state">No boarding activity recorded yet today.</div>';
+      return;
+    }
+    var rows = items.map(function (i) {
+      return '<tr>' +
+        '<td>' + i.studentName + '</td>' +
+        '<td>' + fmtTime(i.createdAtUtc) + '</td>' +
+        '<td>' + resultBadge(i.result) + '</td>' +
+        '<td>' + i.reason + '</td>' +
+      '</tr>';
+    }).join("");
+    wrap.innerHTML =
+      '<table><thead><tr><th>Student</th><th>Time</th><th>Result</th><th>Reason</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table>';
+  }
+
+  try {
+    var results = await Promise.all([
+      Admin.authFetch("/api/dashboard"),
+      Admin.authFetch("/api/dashboard/live?includeNotStarted=true"),
+      Admin.authFetch("/api/dashboard/recent-activity?limit=20")
+    ]);
+    var summary = await results[0].json();
+    var trips = await results[1].json();
+    var activity = await results[2].json();
+
+    var currentlyBoarding = trips.filter(function (t) { return t.status === "Live"; }).length;
+
+    renderCards(summary, currentlyBoarding);
+    renderTrips(trips);
+    renderActivity(activity);
+  } catch (err) {
+    main.insertAdjacentHTML("beforeend", '<div class="empty-state">Could not load live operations data. ' + err.message + '</div>');
+  }
+})();
+</script>
+</body>
+</html>
