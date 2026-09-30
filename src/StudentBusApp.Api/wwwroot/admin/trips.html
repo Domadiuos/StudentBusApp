@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trips · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "trips" });
+  if (!main) return;
+
+  var isAdmin = Admin.isAdmin();
+  var detailedTrips = [];
+  var availableRoutes = [];
+  var availableBuses = [];
+  var availableDrivers = [];
+
+  main.innerHTML =
+    '<div class="page-header"><h1>Trips</h1><p>Create, manage, and monitor transportation trips.</p></div>' +
+    '<div class="toolbar" style="gap:8px; flex-wrap:wrap;">' +
+      '<input type="date" id="dateFilter" style="padding:6px 10px; border:1px solid var(--border); border-radius:6px;">' +
+      '<input type="text" id="searchInput" placeholder="Search route, bus, supervisor...">' +
+      '<select id="routeFilter"><option value="all">All routes</option></select>' +
+      '<select id="typeFilter">' +
+        '<option value="all">All trip types</option>' +
+        '<option value="1">Morning</option>' +
+        '<option value="2">Afternoon</option>' +
+      '</select>' +
+      '<select id="statusFilter">' +
+        '<option value="all">All statuses</option>' +
+        '<option value="NotStarted">Not Started</option>' +
+        '<option value="Live">Live / Boarding</option>' +
+        '<option value="Completed">Completed</option>' +
+      '</select>' +
+      '<div class="spacer"></div>' +
+      (isAdmin ? '<button class="btn-create" id="createTripBtn">+ Create Trip</button>' : '') +
+    '</div>' +
+    '<div class="section"><div id="tableWrap"></div></div>';
+
+  document.getElementById("dateFilter").value = new Date().toISOString().split("T")[0];
+
+  function tripTypeLabel(t) { return t === 1 ? "Morning" : t === 2 ? "Afternoon" : "—"; }
+
+  function getTripStatus(t) {
+    if (t.endedAt) return "Completed";
+    if (t.startedAt) return "Live";
+    return "NotStarted";
+  }
+
+  function renderStatusBadge(status) {
+    var cls = status === "Live" ? "live" : status === "Completed" ? "completed" : "notstarted";
+    var label = status === "NotStarted" ? "Not Started" : status === "Live" ? "Boarding" : status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  function renderTable(trips) {
+    var wrap = document.getElementById("tableWrap");
+    if (!trips.length) {
+      wrap.innerHTML = '<div class="empty-state">No trips match your filters.</div>';
+      return;
+    }
+
+    var rows = trips.map(function (t) {
+      var status = getTripStatus(t);
+      var actions = '<a class="row-action" href="trip-details.html?id=' + (t.id || t.tripId) + '">View</a>';
+      
+      if (status === "Live") {
+        actions += ' <a class="row-action" href="live-operations.html">Monitor</a>';
+      }
+
+      return '<tr>' +
+        '<td><strong>' + tripTypeLabel(t.tripType) + ' Trip</strong> <small style="color:var(--text-muted);">(#' + (t.id || t.tripId) + ')</small></td>' +
+        '<td>' + t.date + '</td>' +
+        '<td>' + (t.routeName || '—') + '</td>' +
+        '<td>' + (t.busVehicleNumber || ('Bus #' + (t.busId || '—'))) + '</td>' +
+        '<td>' + (t.supervisorName || '—') + '</td>' +
+        '<td>' + (t.processed || 0) + '</td>' +
+        '<td>' + renderStatusBadge(status) + '</td>' +
+        '<td><div class="row-actions">' + actions + '</div></td>' +
+      '</tr>';
+    }).join("");
+
+    wrap.innerHTML =
+      '<table><thead><tr>' +
+        '<th>Trip</th><th>Date</th><th>Route</th><th>Bus</th><th>Supervisor</th><th>Students</th><th>Status</th><th>Actions</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function applyFilters() {
+    var q = document.getElementById("searchInput").value.trim().toLowerCase();
+    var routeVal = document.getElementById("routeFilter").value;
+    var typeVal = document.getElementById("typeFilter").value;
+    var statusVal = document.getElementById("statusFilter").value;
+
+    var filtered = detailedTrips.filter(function (t) {
+      if (q) {
+        var matchRoute = (t.routeName || '').toLowerCase().indexOf(q) !== -1;
+        var matchBus = (t.busVehicleNumber || '').toLowerCase().indexOf(q) !== -1;
+        var matchSup = (t.supervisorName || '').toLowerCase().indexOf(q) !== -1;
+        if (!matchRoute && !matchBus && !matchSup) return false;
+      }
+      if (routeVal !== "all" && parseInt(routeVal, 10) !== t.routeId) return false;
+      if (typeVal !== "all" && parseInt(typeVal, 10) !== t.tripType) return false;
+      if (statusVal !== "all" && getTripStatus(t) !== statusVal) return false;
+
+      return true;
+    });
+
+    renderTable(filtered);
+  }
+
+  document.getElementById("searchInput").addEventListener("input", applyFilters);
+  document.getElementById("routeFilter").addEventListener("change", applyFilters);
+  document.getElementById("typeFilter").addEventListener("change", applyFilters);
+  document.getElementById("statusFilter").addEventListener("change", applyFilters);
+  document.getElementById("dateFilter").addEventListener("change", loadTrips);
+
+  async function loadMetadata() {
+    var [rRes, bRes, dRes] = await Promise.all([
+      Admin.authFetch("/api/routes"),
+      Admin.authFetch("/api/buses"),
+      Admin.authFetch("/api/drivers")
+    ]);
+
+    if (rRes.ok) availableRoutes = await rRes.json();
+    if (bRes.ok) availableBuses = await bRes.json();
+    if (dRes.ok) availableDrivers = await dRes.json();
+
+    var routeSelect = document.getElementById("routeFilter");
+    routeSelect.innerHTML = '<option value="all">All routes</option>' +
+      availableRoutes.map(function (r) { return '<option value="' + r.id + '">' + r.name + '</option>'; }).join("");
+  }
+
+  async function loadTrips() {
+    var date = document.getElementById("dateFilter").value;
+    if (!date) return;
+
+    var res = await Admin.authFetch("/api/trips?date=" + date);
+    if (!res.ok) {
+      document.getElementById("tableWrap").innerHTML = '<div class="empty-state">Failed to load trips for this date.</div>';
+      return;
+    }
+
+    var baseTrips = await res.json();
+    detailedTrips = await Promise.all(baseTrips.map(async function (t) {
+      var dRes = await Admin.authFetch("/api/trips/" + t.id);
+      return dRes.ok ? await dRes.json() : t;
+    }));
+
+    applyFilters();
+  }
+
+  if (isAdmin) {
+    document.getElementById("createTripBtn").addEventListener("click", function () {
+      var selectedDate = document.getElementById("dateFilter").value;
+      var routeOpts = availableRoutes.map(function (r) { return '<option value="' + r.id + '">' + r.name + '</option>'; }).join("");
+      var busOpts = '<option value="">None</option>' + availableBuses.map(function (b) { return '<option value="' + b.id + '">' + b.vehicleNumber + '</option>'; }).join("");
+      var driverOpts = '<option value="">None</option>' + availableDrivers.map(function (d) { return '<option value="' + d.id + '">' + d.name + '</option>'; }).join("");
+
+      var overlay = document.createElement("div");
+      overlay.className = "modal-overlay";
+      overlay.innerHTML =
+        '<div class="modal-panel">' +
+          '<h3>Create Trip</h3>' +
+          '<div class="form-field"><label>Route *</label><select id="mRoute">' + routeOpts + '</select></div>' +
+          '<div class="form-field"><label>Trip Type *</label><select id="mType"><option value="1">Morning</option><option value="2">Afternoon</option></select></div>' +
+          '<div class="form-field"><label>Date *</label><input type="date" id="mDate" value="' + selectedDate + '"></div>' +
+          '<div class="form-field"><label>Bus</label><select id="mBus">' + busOpts + '</select></div>' +
+          '<div class="form-field"><label>Driver</label><select id="mDriver">' + driverOpts + '</select></div>' +
+          '<div class="modal-error" id="mError"></div>' +
+          '<div class="modal-actions"><button class="btn-secondary-sm" id="mCancel">Cancel</button><button class="btn-primary-sm" id="mSave">Create</button></div>' +
+        '</div>';
+      document.body.appendChild(overlay);
+
+      function close() { document.body.removeChild(overlay); }
+      overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+      document.getElementById("mCancel").addEventListener("click", close);
+
+      document.getElementById("mSave").addEventListener("click", async function () {
+        var routeId = parseInt(document.getElementById("mRoute").value, 10);
+        var tripType = parseInt(document.getElementById("mType").value, 10);
+        var dateVal = document.getElementById("mDate").value;
+        var busVal = document.getElementById("mBus").value;
+        var driverVal = document.getElementById("mDriver").value;
+        var errEl = document.getElementById("mError");
+        errEl.classList.remove("show");
+
+        if (!routeId || !dateVal) { errEl.textContent = "Route and Date are required."; errEl.classList.add("show"); return; }
+
+        var payload = {
+          routeId: routeId,
+          tripType: tripType,
+          date: dateVal,
+          busId: busVal ? parseInt(busVal, 10) : null,
+          driverId: driverVal ? parseInt(driverVal, 10) : null
+        };
+
+        try {
+          var res = await Admin.authFetch("/api/trips", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) {
+            var err = await res.text();
+            throw new Error(err || "Failed to create trip.");
+          }
+          close();
+          loadTrips();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.add("show");
+        }
+      });
+    });
+  }
+
+  try {
+    await loadMetadata();
+    await loadTrips();
+  } catch (err) {
+    main.insertAdjacentHTML("beforeend", '<div class="empty-state">Error initializing trips page: ' + err.message + '</div>');
+  }
+})();
+</script>
+</body>
+</html>

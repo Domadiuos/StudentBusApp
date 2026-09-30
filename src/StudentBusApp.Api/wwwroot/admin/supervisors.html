@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervisors · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "supervisors" });
+  if (!main) return;
+
+  var isAdmin = Admin.isAdmin();
+  var allSupervisors = [];
+  var todayTrips = [];
+
+  main.innerHTML =
+    '<div class="page-header"><h1>Supervisors</h1><p>Manage transportation supervisors and their assignments.</p></div>' +
+    '<div class="toolbar">' +
+      '<input type="text" id="searchInput" placeholder="Search by name or phone...">' +
+      '<select id="statusFilter">' +
+        '<option value="all">All statuses</option>' +
+        '<option value="active">Active</option>' +
+        '<option value="inactive">Inactive</option>' +
+      '</select>' +
+      '<select id="assignmentFilter">' +
+        '<option value="all">All assignments</option>' +
+        '<option value="assigned">Assigned Today</option>' +
+        '<option value="unassigned">Unassigned Today</option>' +
+      '</select>' +
+      '<div class="spacer"></div>' +
+      (isAdmin ? '<button class="btn-create" id="createBtn">+ Add Supervisor</button>' : '') +
+    '</div>' +
+    '<div class="section"><div id="tableWrap"></div></div>';
+
+  function tripTypeLabel(t) { return t === 1 ? "Morning" : t === 2 ? "Afternoon" : "—"; }
+
+  function tripStatusBadge(status) {
+    var cls = status === "Live" ? "live" : status === "Idle" ? "idle" : status === "Completed" ? "completed" : "notstarted";
+    var label = status === "NotStarted" ? "Not Started" : status;
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  function renderTable(supervisors) {
+    var wrap = document.getElementById("tableWrap");
+    if (!supervisors.length) {
+      wrap.innerHTML = '<div class="empty-state">No supervisors match your filters.</div>';
+      return;
+    }
+
+    var rows = supervisors.map(function (s) {
+      var supTrips = todayTrips.filter(function (t) { return t.supervisorId === s.id; });
+      var currentTrip = supTrips.find(function (t) { return t.startedAt && !t.endedAt; }) || supTrips[0];
+
+      var busDisplay = currentTrip ? (currentTrip.busVehicleNumber || ('Bus #' + (currentTrip.busId || '-'))) : '—';
+      var routeDisplay = currentTrip ? (currentTrip.routeName || ('Route #' + currentTrip.routeId)) : '—';
+      var tripDisplay = currentTrip ? (tripTypeLabel(currentTrip.tripType) + ' Trip') : '—';
+      var processed = currentTrip ? (currentTrip.processed || 0) : 0;
+
+      var statusBadge = s.active 
+        ? '<span class="badge available"><span class="dot"></span>Active</span>' 
+        : '<span class="badge notscheduled"><span class="dot"></span>Inactive</span>';
+
+      var actions = '';
+      if (isAdmin) {
+        actions = '<a class="row-action" href="supervisor-details.html?id=' + s.id + '">View</a>' +
+                  ' <a class="row-action" href="#" data-edit="' + s.id + '">Edit</a>';
+        if (s.active) {
+          actions += ' <a class="row-action danger" href="#" data-deactivate="' + s.id + '">Deactivate</a>';
+        }
+      } else {
+        actions = '<span style="font-size:12px; color:var(--text-muted);">View Only</span>';
+      }
+
+      return '<tr>' +
+        '<td><strong>' + (s.name || '') + '</strong><br><small style="color:var(--text-muted);">' + (s.phone || s.username || '') + '</small></td>' +
+        '<td>' + busDisplay + '</td>' +
+        '<td>' + routeDisplay + '</td>' +
+        '<td>' + tripDisplay + '</td>' +
+        '<td>' + processed + '</td>' +
+        '<td>' + statusBadge + '</td>' +
+        '<td><div class="row-actions">' + actions + '</div></td>' +
+      '</tr>';
+    }).join("");
+
+    wrap.innerHTML =
+      '<table><thead><tr>' +
+        '<th>Supervisor</th><th>Assigned Bus</th><th>Route</th><th>Current Trip</th><th>Processed</th><th>Status</th><th>Actions</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+
+    if (isAdmin) {
+      wrap.querySelectorAll("[data-edit]").forEach(function (a) {
+        a.addEventListener("click", function (e) {
+          e.preventDefault();
+          openEditModal(parseInt(a.getAttribute("data-edit"), 10));
+        });
+      });
+      wrap.querySelectorAll("[data-deactivate]").forEach(function (a) {
+        a.addEventListener("click", function (e) {
+          e.preventDefault();
+          deactivateSupervisor(parseInt(a.getAttribute("data-deactivate"), 10));
+        });
+      });
+    }
+  }
+
+  function applyFilters() {
+    var q = document.getElementById("searchInput").value.trim().toLowerCase();
+    var status = document.getElementById("statusFilter").value;
+    var assign = document.getElementById("assignmentFilter").value;
+
+    var filtered = allSupervisors.filter(function (s) {
+      if (q && (s.name || '').toLowerCase().indexOf(q) === -1 && (s.phone || '').indexOf(q) === -1) return false;
+      if (status === "active" && !s.active) return false;
+      if (status === "inactive" && s.active) return false;
+
+      var hasTrip = todayTrips.some(function (t) { return t.supervisorId === s.id; });
+      if (assign === "assigned" && !hasTrip) return false;
+      if (assign === "unassigned" && hasTrip) return false;
+
+      return true;
+    });
+
+    renderTable(filtered);
+  }
+
+  document.getElementById("searchInput").addEventListener("input", applyFilters);
+  document.getElementById("statusFilter").addEventListener("change", applyFilters);
+  document.getElementById("assignmentFilter").addEventListener("change", applyFilters);
+
+  async function loadData() {
+    var today = new Date().toISOString().split("T")[0];
+    var [supRes, tripRes] = await Promise.all([
+      Admin.authFetch("/api/supervisors"),
+      Admin.authFetch("/api/trips?date=" + today)
+    ]);
+
+    if (supRes.ok) allSupervisors = await supRes.json();
+    if (tripRes.ok) todayTrips = await tripRes.json();
+
+    applyFilters();
+  }
+
+  function openSupervisorModal(title, isEdit, data, onSave) {
+    var overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML =
+      '<div class="modal-panel">' +
+        '<h3>' + title + '</h3>' +
+        '<div class="form-field"><label>Full Name *</label><input type="text" id="mName" value="' + (data.name || '').replace(/"/g, '&quot;') + '"></div>' +
+        '<div class="form-field"><label>Phone Number</label><input type="text" id="mPhone" value="' + (data.phone || '').replace(/"/g, '&quot;') + '"></div>' +
+        (!isEdit ? '<div class="form-field"><label>Username *</label><input type="text" id="mUsername"></div>' : '') +
+        '<div class="form-field"><label>' + (isEdit ? 'New Password (optional)' : 'Password *') + '</label><input type="password" id="mPassword"></div>' +
+        '<div class="modal-error" id="mError"></div>' +
+        '<div class="modal-actions"><button class="btn-secondary-sm" id="mCancel">Cancel</button><button class="btn-primary-sm" id="mSave">Save</button></div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+
+    function close() { document.body.removeChild(overlay); }
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+    document.getElementById("mCancel").addEventListener("click", close);
+
+    document.getElementById("mSave").addEventListener("click", async function () {
+      var name = document.getElementById("mName").value.trim();
+      var phone = document.getElementById("mPhone").value.trim();
+      var username = !isEdit ? document.getElementById("mUsername").value.trim() : '';
+      var password = document.getElementById("mPassword").value.trim();
+      var errEl = document.getElementById("mError");
+      errEl.classList.remove("show");
+
+      if (!name) { errEl.textContent = "Full Name is required."; errEl.classList.add("show"); return; }
+      if (!isEdit && (!username || !password)) { errEl.textContent = "Username and Password are required."; errEl.classList.add("show"); return; }
+
+      try {
+        await onSave({ name: name, phone: phone, username: username, password: password });
+        close();
+        loadData();
+      } catch (err) {
+        errEl.textContent = err.message || "Failed to save supervisor.";
+        errEl.classList.add("show");
+      }
+    });
+  }
+
+  if (isAdmin) {
+    document.getElementById("createBtn").addEventListener("click", function () {
+      openSupervisorModal("Add Supervisor", false, {}, async function (payload) {
+        var res = await Admin.authFetch("/api/supervisors", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          var err = await res.text();
+          throw new Error(err || "Could not add supervisor.");
+        }
+      });
+    });
+  }
+
+  function openEditModal(id) {
+    var sup = allSupervisors.find(function (s) { return s.id === id; });
+    if (!sup) return;
+
+    openSupervisorModal("Edit Supervisor", true, sup, async function (payload) {
+      var updateRes = await Admin.authFetch("/api/supervisors/" + id, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: payload.name, phone: payload.phone })
+      });
+      if (!updateRes.ok) throw new Error("Could not update supervisor details.");
+
+      if (payload.password) {
+        var pwdRes = await Admin.authFetch("/api/supervisors/" + id + "/password", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ newPassword: payload.password })
+        });
+        if (!pwdRes.ok) throw new Error("Supervisor details updated, but password update failed.");
+      }
+    });
+  }
+
+  async function deactivateSupervisor(id) {
+    if (!confirm("Are you sure you want to deactivate this supervisor? Their active session will be revoked.")) return;
+    var res = await Admin.authFetch("/api/supervisors/" + id + "/deactivate", { method: "PATCH" });
+    if (!res.ok) {
+      alert("Could not deactivate supervisor.");
+      return;
+    }
+    loadData();
+  }
+
+  try {
+    await loadData();
+  } catch (err) {
+    main.insertAdjacentHTML("beforeend", '<div class="empty-state">Could not load supervisors. ' + err.message + '</div>');
+  }
+})();
+</script>
+</body>
+</html>
