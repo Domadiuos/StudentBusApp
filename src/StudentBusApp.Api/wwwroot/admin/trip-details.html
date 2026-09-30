@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip Details · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "trips" });
+  if (!main) return;
+
+  var params = new URLSearchParams(window.location.search);
+  var tripId = params.get("id");
+
+  if (!tripId) {
+    main.innerHTML = '<div class="empty-state">No trip specified. <a class="row-action" href="trips.html">Back to Trips</a></div>';
+    return;
+  }
+  main.innerHTML = '<div class="empty-state">Loading trip…</div>';
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function tripTypeLabel(t) { return t === 1 ? "Morning" : t === 2 ? "Afternoon" : "—"; }
+  function fmtDateTime(iso) { return iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—"; }
+
+  function statusBadge(t) {
+    var cls, label;
+    if (t.endedAt) { cls = "completed"; label = "Completed"; }
+    else if (t.startedAt) { cls = "live"; label = "In Progress"; }
+    else { cls = "notstarted"; label = "Not Started"; }
+    return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
+  }
+
+  function card(label, value) {
+    return '<div class="stat-card"><div class="label">' + label + '</div>' +
+           '<div class="value" style="font-size:16px;">' + value + '</div></div>';
+  }
+
+  function render(t) {
+    main.innerHTML =
+      '<div class="page-header">' +
+        '<h1>' + esc(t.routeName) + ' · ' + tripTypeLabel(t.tripType) + ' ' + statusBadge(t) + '</h1>' +
+        '<p>Trip #' + esc(t.id) + ' · ' + esc(t.date) + '</p>' +
+      '</div>' +
+
+      '<div class="section">' +
+        '<div class="section-header"><h2>Trip Info</h2></div>' +
+        '<div style="padding:18px 20px;">' +
+          '<div class="card-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom:14px;">' +
+            card("Bus", esc(t.busVehicleNumber || "—")) +
+            card("Driver", esc(t.driverName || "—")) +
+            card("Supervisor", esc(t.supervisorName || "—")) +
+          '</div>' +
+          '<div class="card-grid" style="grid-template-columns: repeat(2, 1fr); margin-bottom:0;">' +
+            card("Started", fmtDateTime(t.startedAt)) +
+            card("Ended", fmtDateTime(t.endedAt)) +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="section">' +
+        '<div class="section-header"><h2>Boarding</h2></div>' +
+        '<div style="padding:18px 20px;">' +
+          '<div class="card-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom:0;">' +
+            '<div class="stat-card"><div class="label">Processed</div><div class="value">' + t.processed + '</div></div>' +
+            '<div class="stat-card"><div class="label">Allowed</div><div class="value accent">' + t.allowed + '</div></div>' +
+            '<div class="stat-card"><div class="label">Manual Overrides</div><div class="value" style="color:var(--amber);">' + t.overrideAllowed + '</div></div>' +
+            '<div class="stat-card"><div class="label">Not Allowed</div><div class="value" style="color:var(--red);">' + t.denied + '</div></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<a class="row-action" href="trips.html">← Back to Trips</a>';
+  }
+
+  try {
+    var res = await Admin.authFetch("/api/trips/" + encodeURIComponent(tripId));
+    if (res.status === 404) {
+      main.innerHTML = '<div class="empty-state">Trip not found. <a class="row-action" href="trips.html">Back to Trips</a></div>';
+      return;
+    }
+    if (!res.ok) throw new Error("Server returned " + res.status + ".");
+    render(await res.json());
+  } catch (err) {
+    main.innerHTML = '<div class="empty-state">Could not load this trip. ' + esc(err.message) + '</div>';
+  }
+})();
+</script>
+</body>
+</html>

@@ -35,6 +35,9 @@ public class TripsController : ControllerBase
         var route = await _db.Routes.FindAsync(request.RouteId);
         if (route is null) return BadRequest("RouteId does not exist.");
 
+        if (!Enum.IsDefined(typeof(TripType), request.TripType))
+            return BadRequest("TripType must be 1 (Morning) or 2 (Afternoon).");
+
         if (request.BusId is not null && !await _db.Buses.AnyAsync(b => b.Id == request.BusId))
             return BadRequest("BusId does not exist.");
 
