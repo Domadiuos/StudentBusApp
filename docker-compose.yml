@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_DB: studentbus
       POSTGRES_USER: studentbus
-      POSTGRES_PASSWORD: StudentBus2024!
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "5433:5432"
     volumes:
@@ -30,7 +30,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Default: "Host=db;Port=5432;Database=studentbus;Username=studentbus;Password=StudentBus2024!"
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=studentbus;Username=studentbus;Password=${POSTGRES_PASSWORD}"
     ports:
       - "8080:8080"
 
