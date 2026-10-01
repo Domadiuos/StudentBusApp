@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Students · School Transportation Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin/css/layout.css">
+<style>
+  .filter-bar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .filter-bar input, .filter-bar select {
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--border-color, #d1d5db);
+    border-radius: 6px;
+    font-size: 14px;
+  }
+  .filter-bar input[type="text"] { flex: 1; min-width: 220px; }
+  .btn-add {
+    height: 40px;
+    padding: 0 16px;
+    background: var(--primary-color, #0b132b);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .status-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .status-active { background: #dcfce7; color: #166534; }
+  .status-inactive { background: #fee2e2; color: #991b1b; }
+</style>
+</head>
+<body>
+<script src="/admin/admin.js"></script>
+<script src="/admin/js/layout.js"></script>
+<script>
+(async function () {
+  var main = Layout.mount({ active: "students" });
+  if (!main) return;
+  if (!Layout.requireAdmin(main)) return;
+
+  main.innerHTML =
+    '<div class="page-header"><h1>Students</h1><p>Manage students and their transportation assignments.</p></div>' +
+    '<div class="filter-bar">' +
+      '<input type="text" id="searchInput" placeholder="Search students by name or code...">' +
+      '<select id="gradeFilter"><option value="">All Grades</option><option value="Grade 1">Grade 1</option><option value="Grade 2">Grade 2</option><option value="Grade 3">Grade 3</option></select>' +
+      '<select id="statusFilter"><option value="">All Statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>' +
+      '<button class="btn-add" id="addStudentBtn">+ Add Student</button>' +
+    '</div>' +
+    '<div id="tableWrap"><div class="empty-state">Loading students...</div></div>';
+
+  var allStudents = [];
+
+  function renderTable(list) {
+    var wrap = document.getElementById("tableWrap");
+    if (!list.length) {
+      wrap.innerHTML = '<div class="empty-state">No students found.</div>';
+      return;
+    }
+    var rows = list.map(function (s) {
+      var badgeCls = s.active ? "status-active" : "status-inactive";
+      var statusLbl = s.active ? "Active" : "Inactive";
+      return '<tr>' +
+        '<td><strong>' + (s.fullName || "—") + '</strong></td>' +
+        '<td><code>' + (s.studentCode || "—") + '</code></td>' +
+        '<td>' + (s.grade || "—") + '</td>' +
+        '<td>Route 12</td>' +
+        '<td>Bus #04</td>' +
+        '<td><span class="status-tag ' + badgeCls + '">' + statusLbl + '</span></td>' +
+        '<td>' +
+          '<a class="row-action" href="student-details.html?id=' + s.id + '">View Details</a>' +
+        '</td>' +
+      '</tr>';
+    }).join("");
+
+    wrap.innerHTML =
+      '<table><thead><tr>' +
+        '<th>Student</th><th>Student ID</th><th>Grade</th><th>Route</th><th>Bus</th><th>Status</th><th>Actions</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function applyFilters() {
+    var q = document.getElementById("searchInput").value.toLowerCase();
+    var g = document.getElementById("gradeFilter").value;
+    var st = document.getElementById("statusFilter").value;
+
+    var filtered = allStudents.filter(function (s) {
+      var matchQ = !q || (s.fullName && s.fullName.toLowerCase().includes(q)) || (s.studentCode && s.studentCode.toLowerCase().includes(q));
+      var matchG = !g || s.grade === g;
+      var matchSt = !st || (st === "active" ? s.active : !s.active);
+      return matchQ && matchG && matchSt;
+    });
+    renderTable(filtered);
+  }
+
+  document.getElementById("searchInput").addEventListener("input", applyFilters);
+  document.getElementById("gradeFilter").addEventListener("change", applyFilters);
+  document.getElementById("statusFilter").addEventListener("change", applyFilters);
+
+  try {
+    var res = await Admin.authFetch("/api/students?activeOnly=false");
+    allStudents = await res.json();
+    renderTable(allStudents);
+  } catch (err) {
+    document.getElementById("tableWrap").innerHTML = '<div class="empty-state">Failed to load students. ' + err.message + '</div>';
+  }
+})();
+</script>
+</body>
+</html>

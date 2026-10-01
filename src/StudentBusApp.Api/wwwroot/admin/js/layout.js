@@ -3,7 +3,7 @@
 (function () {
   // Pages we've actually built. Anything not in this set renders disabled
   // in the sidebar instead of linking to a page that doesn't exist yet.
-  var BUILT_PAGES = { dashboard: "dashboard.html", live: "live-operations.html", routes: "routes.html", buses: "buses.html", supervisors: "supervisors.html", trips: "trips.html" };
+  var BUILT_PAGES = { students: "students.html", dashboard: "dashboard.html", live: "live-operations.html", routes: "routes.html", buses: "buses.html", supervisors: "supervisors.html", trips: "trips.html" };
 
   var NAV = [
     { key: "dashboard", label: "Dashboard" },
