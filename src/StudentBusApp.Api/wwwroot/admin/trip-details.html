@@ -37,7 +37,8 @@
   function statusBadge(t) {
     var cls, label;
     if (t.endedAt) { cls = "completed"; label = "Completed"; }
-    else if (t.startedAt) { cls = "live"; label = "In Progress"; }
+    else if (t.status === "Idle") { cls = "idle"; label = "Idle"; }
+    else if (t.startedAt) { cls = "live"; label = "Live"; }
     else { cls = "notstarted"; label = "Not Started"; }
     return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
   }
@@ -45,6 +46,67 @@
   function card(label, value) {
     return '<div class="stat-card"><div class="label">' + label + '</div>' +
            '<div class="value" style="font-size:16px;">' + value + '</div></div>';
+  }
+
+  async function openAssignModal(t) {
+    var overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML = '<div class="modal-panel"><h3>Edit bus &amp; driver</h3><div class="empty-state">Loading…</div></div>';
+    document.body.appendChild(overlay);
+    function close() { if (overlay.parentNode) document.body.removeChild(overlay); }
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+
+    function asList(x) { return Array.isArray(x) ? x : ((x && x.items) || []); }
+
+    try {
+      var rs = await Promise.all([Admin.authFetch("/api/buses"), Admin.authFetch("/api/drivers")]);
+      if (!rs[0].ok || !rs[1].ok) throw new Error("Could not load buses or drivers.");
+      var buses = asList(await rs[0].json());
+      var drivers = asList(await rs[1].json()).filter(function (d) { return d.active !== false || d.id === t.driverId; });
+
+      var busOpts = '<option value="">None</option>' + buses.map(function (b) {
+        return '<option value="' + esc(b.id) + '"' + (b.id === t.busId ? ' selected' : '') + '>' + esc(b.vehicleNumber) + '</option>';
+      }).join("");
+      var driverOpts = '<option value="">None</option>' + drivers.map(function (d) {
+        return '<option value="' + esc(d.id) + '"' + (d.id === t.driverId ? ' selected' : '') + '>' + esc(d.name) + '</option>';
+      }).join("");
+
+      overlay.innerHTML =
+        '<div class="modal-panel">' +
+          '<h3>Edit bus &amp; driver</h3>' +
+          '<div class="form-field"><label>Bus</label><select id="aBus">' + busOpts + '</select></div>' +
+          '<div class="form-field"><label>Driver</label><select id="aDriver">' + driverOpts + '</select></div>' +
+          '<div class="modal-error" id="aError"></div>' +
+          '<div class="modal-actions"><button class="btn-secondary-sm" id="aCancel">Cancel</button><button class="btn-primary-sm" id="aSave">Save</button></div>' +
+        '</div>';
+
+      document.getElementById("aCancel").addEventListener("click", close);
+      document.getElementById("aSave").addEventListener("click", async function () {
+        var errEl = document.getElementById("aError");
+        errEl.classList.remove("show");
+        var busVal = document.getElementById("aBus").value;
+        var driverVal = document.getElementById("aDriver").value;
+        try {
+          var res = await Admin.authFetch("/api/trips/" + encodeURIComponent(t.id) + "/assignment", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              busId: busVal ? parseInt(busVal, 10) : null,
+              driverId: driverVal ? parseInt(driverVal, 10) : null
+            })
+          });
+          if (!res.ok) throw new Error((await res.text()) || "Failed to save.");
+          window.location.reload();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.add("show");
+        }
+      });
+    } catch (err) {
+      overlay.innerHTML = '<div class="modal-panel"><h3>Edit bus &amp; driver</h3><div class="empty-state">' + esc(err.message) + '</div>' +
+        '<div class="modal-actions"><button class="btn-secondary-sm" id="aCancel2">Close</button></div></div>';
+      document.getElementById("aCancel2").addEventListener("click", close);
+    }
   }
 
   function render(t) {
@@ -55,7 +117,9 @@
       '</div>' +
 
       '<div class="section">' +
-        '<div class="section-header"><h2>Trip Info</h2></div>' +
+        '<div class="section-header"><h2>Trip Info</h2>' +
+          (Admin.isAdmin() && !t.endedAt ? '<button class="btn-secondary-sm" id="editAssignBtn">Edit bus &amp; driver</button>' : '') +
+        '</div>' +
         '<div style="padding:18px 20px;">' +
           '<div class="card-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom:14px;">' +
             card("Bus", esc(t.busVehicleNumber || "—")) +
@@ -82,6 +146,8 @@
       '</div>' +
 
       '<a class="row-action" href="trips.html">← Back to Trips</a>';
+    var eb = document.getElementById("editAssignBtn");
+    if (eb) eb.addEventListener("click", function () { openAssignModal(t); });
   }
 
   try {

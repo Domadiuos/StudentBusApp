@@ -24,3 +24,6 @@ test-permissions.sh
 
 .env
 backups/
+appsettings.Development.json
+appsettings.*.local.json
+appsettings.Production.json

@@ -37,7 +37,7 @@
       '<select id="statusFilter">' +
         '<option value="all">All statuses</option>' +
         '<option value="NotStarted">Not Started</option>' +
-        '<option value="Live">Live / Boarding</option>' +
+        '<option value="Live">Live</option><option value="Idle">Idle</option>' +
         '<option value="Completed">Completed</option>' +
       '</select>' +
       '<div class="spacer"></div>' +
@@ -50,14 +50,15 @@
   function tripTypeLabel(t) { return t === 1 ? "Morning" : t === 2 ? "Afternoon" : "—"; }
 
   function getTripStatus(t) {
+    if (t.status) return t.status;
     if (t.endedAt) return "Completed";
     if (t.startedAt) return "Live";
     return "NotStarted";
   }
 
   function renderStatusBadge(status) {
-    var cls = status === "Live" ? "live" : status === "Completed" ? "completed" : "notstarted";
-    var label = status === "NotStarted" ? "Not Started" : status === "Live" ? "Boarding" : status;
+    var cls = status === "Live" ? "live" : status === "Idle" ? "idle" : status === "Completed" ? "completed" : "notstarted";
+    var label = status === "NotStarted" ? "Not Started" : status;
     return '<span class="badge ' + cls + '"><span class="dot"></span>' + label + '</span>';
   }
 

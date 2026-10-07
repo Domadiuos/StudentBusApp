@@ -16,7 +16,11 @@ public record TripDetailResponse(
     int? DriverId, string? DriverName,
     int? SupervisorId, string? SupervisorName,
     int Processed, int Allowed, int OverrideAllowed, int Denied,
-    DateTime? StartedAt, DateTime? EndedAt);
+    DateTime? StartedAt, DateTime? EndedAt,
+    string Status);
 
 // Returned by /start and /end — just enough to confirm the new lifecycle state.
 public record TripLifecycleResponse(int TripId, DateTime? StartedAt, DateTime? EndedAt);
+
+// Admin edit of an existing trip's bus/driver. Null clears the assignment.
+public record UpdateTripAssignmentRequest(int? BusId, int? DriverId);

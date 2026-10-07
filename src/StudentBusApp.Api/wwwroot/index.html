@@ -424,6 +424,15 @@
   .override-actions { display: flex; flex-direction: column; gap: var(--space-3); }
   .override-actions .btn-override { height: 60px; font-size: 17px; }
 </style>
+<style>/* FIX-READER-VIDEO */
+#reader { position: relative; overflow: hidden; }
+#reader__scan_region { width: 100% !important; height: 100% !important; min-height: 0 !important; }
+#reader video { width: 100% !important; height: 100% !important; object-fit: cover; display: block !important; }
+</style>
+<style>
+#statusPanel.otherroute { background: #0f766e; }
+#resultActionBar #scanNextBtn { color: #1f2328; text-decoration: underline; background: transparent; }
+</style>
 </head>
 <body>
 
@@ -718,6 +727,7 @@ let selectedOverrideReason = null;
 
 let allTripsToday = [];
 let selectedRouteName = null;
+let selectedRouteId = null;
 let selectedTripType = null; // 1 = Morning, 2 = Afternoon
 let selectedTripId = null;
 
@@ -878,47 +888,68 @@ async function showTripSelect() {
   await loadTripsForSelection();
 }
 
+function localDateISO() {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
 async function loadTripsForSelection() {
   const grid = $("routeGrid");
   grid.innerHTML = '<p class="ts-empty">Loading routes...</p>';
-  const today = new Date().toISOString().slice(0, 10);
+  selectedRouteId = null;
+
+  let routes = [];
+  let failed = false;
   try {
-    const res = await authFetch(`${API}/api/trips?date=${today}`);
-    allTripsToday = await res.json();
+    const res = await authFetch(`${API}/api/routes`);
+    if (res.ok) routes = (await res.json()).filter(r => r.active);
+    else failed = true;
   } catch (e) {
-    allTripsToday = [];
+    failed = true;
   }
 
   grid.innerHTML = "";
-  if (allTripsToday.length === 0) {
+  if (failed || routes.length === 0) {
+    $("noTripsMsg").textContent = failed
+      ? "Could not load routes. Check the connection and try again."
+      : "No active routes. Ask an admin to create one.";
     $("noTripsMsg").classList.remove("hidden");
     return;
   }
   $("noTripsMsg").classList.add("hidden");
 
-  const routeNames = [...new Set(allTripsToday.map(t => t.routeName))];
-  routeNames.forEach(name => {
-    const count = allTripsToday.filter(t => t.routeName === name).length;
+  routes.forEach(r => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "route-card";
-    btn.innerHTML = `<span class="route-name">${name}</span><span class="route-meta">${count} trip${count > 1 ? "s" : ""} today</span>`;
-    btn.onclick = () => selectRoute(name, btn);
+    const nameEl = document.createElement("span");
+    nameEl.className = "route-name";
+    nameEl.textContent = r.name;
+    btn.appendChild(nameEl);
+    if (r.description) {
+      const meta = document.createElement("span");
+      meta.className = "route-meta";
+      meta.textContent = r.description;
+      btn.appendChild(meta);
+    }
+    btn.onclick = () => selectRoute(r, btn);
     grid.appendChild(btn);
   });
 }
 
-function selectRoute(name, btnEl) {
-  selectedRouteName = name;
+function selectRoute(route, btnEl) {
+  selectedRouteId = route.id;
+  selectedRouteName = route.name;
   selectedTripType = null;
   selectedTripId = null;
 
   document.querySelectorAll(".route-card").forEach(b => b.classList.remove("selected"));
   btnEl.classList.add("selected");
 
-  const availableTypes = new Set(allTripsToday.filter(t => t.routeName === name).map(t => t.tripType));
-  $("morningBtn").disabled = !availableTypes.has(1);
-  $("afternoonBtn").disabled = !availableTypes.has(2);
+  $("morningBtn").disabled = false;
+  $("afternoonBtn").disabled = false;
   $("morningBtn").classList.remove("selected");
   $("afternoonBtn").classList.remove("selected");
 
@@ -928,33 +959,52 @@ function selectRoute(name, btnEl) {
 }
 
 function selectTripType(type, btnEl) {
-  if (btnEl.disabled) return;
+  if (btnEl.disabled || !selectedRouteId) return;
   selectedTripType = type;
+  selectedTripId = null;
   document.querySelectorAll(".trip-toggle-btn").forEach(b => b.classList.remove("selected"));
   btnEl.classList.add("selected");
-
-  const match = allTripsToday.find(t => t.routeName === selectedRouteName && t.tripType === type);
-  selectedTripId = match ? match.id : null;
 
   $("summaryRoute").textContent = selectedRouteName;
   $("summaryTripType").textContent = type === 1 ? "Morning" : "Afternoon";
   $("summarySection").classList.remove("hidden");
-  $("startTripBtn").disabled = !selectedTripId;
+  $("startTripBtn").disabled = false;
 }
 
 $("morningBtn").onclick = () => selectTripType(1, $("morningBtn"));
 $("afternoonBtn").onclick = () => selectTripType(2, $("afternoonBtn"));
 
 $("startTripBtn").onclick = async () => {
-  if (!selectedTripId) return;
+  if (!selectedRouteId || !selectedTripType) return;
   const btn = $("startTripBtn");
   btn.disabled = true;
   $("startTripBtnText").innerHTML = '<span class="spinner"></span> Starting...';
 
-  await new Promise(r => setTimeout(r, 250));
-
-  btn.disabled = false;
-  $("startTripBtnText").textContent = "Start Trip";
+  try {
+    const res = await authFetch(`${API}/api/trips`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        routeId: selectedRouteId,
+        tripType: selectedTripType,
+        date: localDateISO(),
+        busId: null,
+        driverId: null
+      })
+    });
+    if (!res.ok) {
+      const msg = await res.text().catch(() => "");
+      alert("Could not start the trip: " + (msg || ("error " + res.status)));
+      return;
+    }
+    const trip = await res.json();
+    selectedTripId = trip.id;
+  } catch (e) {
+    return; // authFetch already redirects to login on session expiry
+  } finally {
+    btn.disabled = false;
+    $("startTripBtnText").textContent = "Start Trip";
+  }
 
   showTripReady();
   pushScreen("tripReady");
@@ -1053,7 +1103,7 @@ async function startScanning() {
   // Explicit permission prompt first — this guarantees the browser
   // actually shows the camera permission dialog on laptops/desktops.
   try {
-    const testStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    const testStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
     testStream.getTracks().forEach(t => t.stop());
   } catch (permErr) {
     console.error("Camera permission error:", permErr);
@@ -1061,35 +1111,48 @@ async function startScanning() {
     return;
   }
 
-  let cameraConfig = { facingMode: "environment" };
+  const scanCfg = { fps: 10, qrbox: 240 };
+  let started = false;
+  let lastErr = null;
+
+  // 1) Let the browser pick the main rear camera. On phones with several
+  //    back cameras, choosing one by label can land on a camera that
+  //    outputs black frames.
   try {
-    const cameras = await Html5Qrcode.getCameras();
-    if (cameras && cameras.length > 0) {
-      const backCam = cameras.find(c => /back|rear|environment/i.test(c.label));
-      cameraConfig = backCam ? { deviceId: { exact: backCam.id } } : { deviceId: { exact: cameras[0].id } };
-    }
-  } catch (enumErr) {
-    console.error("Could not enumerate cameras, falling back to facingMode:", enumErr);
+    html5QrCode = new Html5Qrcode("reader");
+    await html5QrCode.start({ facingMode: "environment" }, scanCfg, onScanSuccess, () => {});
+    started = true;
+  } catch (err) {
+    lastErr = err;
+    console.error("facingMode start failed, falling back to camera list:", err);
   }
 
-  html5QrCode = new Html5Qrcode("reader");
-  html5QrCode.start(
-    cameraConfig,
-    { fps: 10, qrbox: 240 },
-    onScanSuccess,
-    () => {}
-  ).then(() => {
-    showScannerReady();
-  }).catch((err) => {
-    console.error("Camera start error:", err);
-    const msg = String(err).toLowerCase();
-    if (msg.includes("permission") || msg.includes("notallowed")) {
-      showPermissionRequired();
-    } else {
-      showCameraUnavailable("Make sure no other app is using the camera, then try again.");
+  // 2) Fallback (e.g. laptops): enumerate and pick a camera explicitly.
+  if (!started) {
+    try {
+      const cameras = await Html5Qrcode.getCameras();
+      if (!cameras || cameras.length === 0) throw lastErr || new Error("No camera found");
+      const backCam = cameras.find(c => /back|rear|environment/i.test(c.label));
+      const chosen = backCam || cameras[0];
+      html5QrCode = new Html5Qrcode("reader");
+      await html5QrCode.start({ deviceId: { exact: chosen.id } }, scanCfg, onScanSuccess, () => {});
+      started = true;
+    } catch (err) {
+      console.error("Camera start error:", err);
+      html5QrCode = null;
+      const msg = String(err).toLowerCase();
+      if (msg.includes("permission") || msg.includes("notallowed")) {
+        showPermissionRequired();
+      } else {
+        showCameraUnavailable("Make sure no other app is using the camera, then try again.");
+      }
+      return;
     }
-  });
+  }
+
+  showScannerReady();
 }
+
 
 function stopScan() {
   if (html5QrCode) {
@@ -1118,18 +1181,22 @@ async function onScanSuccess(decodedText) {
     try { data = JSON.parse(rawText); } catch (e) { data = null; }
 
     if (res.status === 409) {
-      showResult("error", "Already Scanned", "", "", data || rawText || "This student already has an event for this trip today.");
+      showResult("error", "Already Scanned", (data && data.studentFullName) || "", "", (data && data.message) || rawText || "This student already has an event for this trip today.");
       return;
     }
     if (!res.ok) {
       // Any unrecognized / malformed / not-found QR is shown as a clean,
       // non-technical "Invalid QR Code" state — never the raw backend error.
-      showResult("invalid", "Invalid QR Code", "", "", "This QR code could not be recognized.");
+      if (res.status === 404) {
+        showResult("invalid", "Invalid QR Code", "", "", "This QR code could not be recognized.");
+      } else {
+        showResult("error", "Scan Failed", "", "", (data && data.message) ? data.message : "Something went wrong. Please try again.");
+      }
       return;
     }
 
     lastBoardingEventId = data.boardingEventId;
-    const kind = data.result === 1 ? "allowed" : data.result === 2 ? "denied" : "overrideallowed";
+    const kind = data.result === 1 ? (data.morningRouteName ? "otherroute" : "allowed") : data.result === 2 ? "denied" : "overrideallowed";
     const word = data.result === 1 ? "Allowed" : data.result === 2 ? "Not Allowed" : "Overridden";
     showResult(kind, word, data.studentFullName, data.studentCode, data.message, data.result === 2);
   } catch (e) {
@@ -1150,7 +1217,7 @@ function showResult(kind, word, name, code, detail, showOverride = false) {
   panel.className = kind;
   panel.classList.remove("hidden");
 
-  $("statusIcon").innerHTML = ICONS[kind] || ICONS.error;
+  $("statusIcon").innerHTML = ICONS[kind] || (kind === "otherroute" ? ICONS.allowed : null) || ICONS.error;
   $("statusWord").textContent = word;
   $("statusName").textContent = name || "";
   $("statusName").classList.toggle("hidden", !name);
@@ -1183,11 +1250,11 @@ function showResult(kind, word, name, code, detail, showOverride = false) {
   }
   $("statusCode").classList.toggle("hidden", !$("statusCode").textContent);
 
-  if (kind === "allowed" || kind === "overrideallowed") {
+  if (kind === "allowed" || kind === "overrideallowed" || kind === "otherroute") {
     // No manual action needed — confirm briefly, then return to scanning automatically.
     $("scanningActionBar").classList.add("hidden");
     $("resultActionBar").classList.add("hidden");
-    const waitMs = kind === "overrideallowed" ? 1600 : 1200;
+    const waitMs = kind === "otherroute" ? 3000 : kind === "overrideallowed" ? 1600 : 1200;
     autoReturnTimer = setTimeout(() => {
       $("statusPanel").classList.add("hidden");
       resetToScanReady();

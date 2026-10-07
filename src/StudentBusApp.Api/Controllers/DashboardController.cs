@@ -93,17 +93,14 @@ public class DashboardController : ControllerBase
             })
             .ToListAsync();
 
-        var cutoff = DateTime.UtcNow.AddMinutes(-LiveWindowMinutes);
+        // Status (Live/Idle/...) comes from TripStatus.Compute so every page agrees.
 
         var result = trips
             .Select(t =>
             {
                 statsByTrip.TryGetValue(t.Id, out var s);
 
-                string status;
-                if (t.EndedAt is not null) status = "Completed";
-                else if (t.StartedAt is null) status = "NotStarted";
-                else status = (s is not null && s.LastScan >= cutoff) ? "Live" : "Idle";
+                string status = TripStatus.Compute(t.StartedAt, t.EndedAt, s?.LastScan, DateTime.UtcNow);
 
                 return new LiveTripResponse(
                     t.Id, t.RouteName, t.TripType,

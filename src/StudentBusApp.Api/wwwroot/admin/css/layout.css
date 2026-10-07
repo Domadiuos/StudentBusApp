@@ -108,7 +108,7 @@ tbody td { padding: 12px 20px; border-bottom: 1px solid var(--border); vertical-
 tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover { background: var(--surface); }
 
-.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 100px; }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 100px; white-space: nowrap; }
 .badge.live { background: var(--green-bg); color: var(--green); }
 .badge.idle { background: var(--amber-bg); color: var(--amber); }
 .badge.notstarted { background: var(--surface); color: var(--text-2); border: 1px solid var(--border); }
@@ -203,3 +203,7 @@ tbody tr:hover { background: var(--surface); }
 .trip-stack { display: flex; flex-direction: column; gap: 6px; }
 .trip-stack .trip-cell { padding: 4px 0; border-bottom: 1px dashed var(--border); }
 .trip-stack .trip-cell:last-child { border-bottom: none; }
+
+/* ---- Table overflow fix ---- */
+#tripsWrap, #tableWrap, #activityWrap { overflow-x: auto; }
+.row-action { white-space: nowrap; }

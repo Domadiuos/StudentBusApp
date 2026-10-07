@@ -40,6 +40,8 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
+builder.Services.AddHostedService<StudentBusApp.Api.Services.StaleTripCloser>();
+
 var app = builder.Build();
 
 var fwd = new ForwardedHeadersOptions

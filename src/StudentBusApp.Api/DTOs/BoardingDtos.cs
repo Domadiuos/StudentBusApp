@@ -11,7 +11,8 @@ public record ScanResponse(
     string StudentCode,
     TripType TripType,
     BoardingResult Result,
-    string Message
+    string Message,
+    string? MorningRouteName = null
 );
 
 // Used only when Result was Denied and the supervisor decides to let the

@@ -34,6 +34,8 @@ public class TripsController : ControllerBase
 
         var route = await _db.Routes.FindAsync(request.RouteId);
         if (route is null) return BadRequest("RouteId does not exist.");
+        if (!route.Active) return BadRequest("Route is inactive.");
+
 
         if (!Enum.IsDefined(typeof(TripType), request.TripType))
             return BadRequest("TripType must be 1 (Morning) or 2 (Afternoon).");
@@ -43,6 +45,27 @@ public class TripsController : ControllerBase
 
         if (request.DriverId is not null && !await _db.Drivers.AnyAsync(d => d.Id == request.DriverId && d.Active))
             return BadRequest("DriverId does not exist or is inactive.");
+
+        // Idempotent: one trip per route + type + date. A double tap, reload,
+        // or "Change trip" round-trip returns the existing trip instead of duplicating it.
+        var existing = await _db.Trips
+            .Where(t => t.RouteId == request.RouteId && t.TripType == request.TripType && t.Date == request.Date)
+            .OrderBy(t => t.Id)
+            .FirstOrDefaultAsync();
+        if (existing is not null)
+        {
+            if (existing.EndedAt is not null)
+                return Conflict("This trip has already been completed today.");
+            // Attach a bus/driver supplied now (e.g. by an admin) to the trip that already exists.
+            if ((request.BusId is not null && existing.BusId != request.BusId) ||
+                (request.DriverId is not null && existing.DriverId != request.DriverId))
+            {
+                existing.BusId = request.BusId ?? existing.BusId;
+                existing.DriverId = request.DriverId ?? existing.DriverId;
+                await _db.SaveChangesAsync();
+            }
+            return Ok(new TripResponse(existing.Id, existing.RouteId, route.Name, existing.TripType, existing.Date, existing.BusId, existing.DriverId, existing.SupervisorId));
+        }
 
         var trip = new Trip
         {
@@ -58,6 +81,31 @@ public class TripsController : ControllerBase
         await _db.SaveChangesAsync();
 
         return Ok(new TripResponse(trip.Id, trip.RouteId, route.Name, trip.TripType, trip.Date, trip.BusId, trip.DriverId, trip.SupervisorId));
+    }
+
+    // Admin-only: change the bus/driver of an existing trip (Create ignores
+    // them when the trip already exists). Ended trips are locked.
+    [HttpPut("{id:int}/assignment")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<TripResponse>> UpdateAssignment(int id, [FromBody] UpdateTripAssignmentRequest request)
+    {
+        var trip = await _db.Trips.Include(t => t.Route).FirstOrDefaultAsync(t => t.Id == id);
+        if (trip is null) return NotFound();
+
+        if (trip.EndedAt is not null)
+            return Conflict("Cannot change a trip that has already ended.");
+
+        if (request.BusId is not null && !await _db.Buses.AnyAsync(b => b.Id == request.BusId))
+            return BadRequest("BusId does not exist.");
+
+        if (request.DriverId is not null && !await _db.Drivers.AnyAsync(d => d.Id == request.DriverId && d.Active))
+            return BadRequest("DriverId does not exist or is inactive.");
+
+        trip.BusId = request.BusId;
+        trip.DriverId = request.DriverId;
+        await _db.SaveChangesAsync();
+
+        return Ok(new TripResponse(trip.Id, trip.RouteId, trip.Route!.Name, trip.TripType, trip.Date, trip.BusId, trip.DriverId, trip.SupervisorId));
     }
 
     // Marks the trip as physically started. Idempotency: calling this twice
@@ -140,6 +188,9 @@ public class TripsController : ControllerBase
         var allowed = events.Count(r => r == BoardingResult.Allowed);
         var overrideAllowed = events.Count(r => r == BoardingResult.OverrideAllowed);
         var denied = events.Count(r => r == BoardingResult.Denied);
+        var lastScan = await _db.BoardingEvents
+            .Where(b => b.TripId == id)
+            .MaxAsync(b => (DateTime?)b.CreatedAt);
 
         return Ok(new TripDetailResponse(
             trip.Id, trip.RouteId, trip.Route!.Name, trip.TripType, trip.Date,
@@ -147,6 +198,7 @@ public class TripsController : ControllerBase
             trip.DriverId, trip.Driver?.Name,
             trip.SupervisorId, trip.Supervisor?.Name,
             events.Count, allowed, overrideAllowed, denied,
-            trip.StartedAt, trip.EndedAt));
+            trip.StartedAt, trip.EndedAt,
+            TripStatus.Compute(trip.StartedAt, trip.EndedAt, lastScan, DateTime.UtcNow)));
     }
 }
