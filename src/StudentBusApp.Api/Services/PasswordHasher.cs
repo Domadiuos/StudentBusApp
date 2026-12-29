@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 
 namespace StudentBusApp.Api.Services;
@@ -17,6 +18,8 @@ public class PasswordHasher : IPasswordHasher
 
     public string Hash(string password)
     {
+        ArgumentNullException.ThrowIfNull(password);
+
         var salt = RandomNumberGenerator.GetBytes(SaltSize);
         var hash = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, HashSize);
         return $"{Iterations}.{Convert.ToBase64String(salt)}.{Convert.ToBase64String(hash)}";
@@ -24,14 +27,35 @@ public class PasswordHasher : IPasswordHasher
 
     public bool Verify(string password, string storedHash)
     {
+        if (password is null || string.IsNullOrWhiteSpace(storedHash))
+            return false;
+
         var parts = storedHash.Split('.');
-        if (parts.Length != 3) return false;
+        if (parts.Length != 3 ||
+            !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var iterations) ||
+            iterations < 1)
+            return false;
 
-        var iterations = int.Parse(parts[0]);
-        var salt = Convert.FromBase64String(parts[1]);
-        var expectedHash = Convert.FromBase64String(parts[2]);
+        try
+        {
+            var salt = Convert.FromBase64String(parts[1]);
+            var expectedHash = Convert.FromBase64String(parts[2]);
 
-        var actualHash = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expectedHash.Length);
-        return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
+            if (salt.Length != SaltSize || expectedHash.Length != HashSize)
+                return false;
+
+            var actualHash = Rfc2898DeriveBytes.Pbkdf2(
+                password, salt, iterations, HashAlgorithmName.SHA256, expectedHash.Length);
+
+            return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 }
