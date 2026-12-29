@@ -18,13 +18,15 @@ public class StudentsController : ControllerBase
     private readonly IQrTokenService _qr;
     private readonly IQrImageService _qrImage;
     private readonly IStudentExcelParser _excelParser;
+    private readonly ILogger<StudentsController> _logger;
 
-    public StudentsController(AppDbContext db, IQrTokenService qr, IQrImageService qrImage, IStudentExcelParser excelParser)
+    public StudentsController(AppDbContext db, IQrTokenService qr, IQrImageService qrImage, IStudentExcelParser excelParser, ILogger<StudentsController> logger)
     {
         _db = db;
         _qr = qr;
         _qrImage = qrImage;
         _excelParser = excelParser;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -177,6 +179,10 @@ public class StudentsController : ControllerBase
             return BadRequest("grade is required (e.g. \"الصف الأول\").");
         if (file is null || file.Length == 0)
             return BadRequest("file is required.");
+        if (file.Length > 10 * 1024 * 1024)
+            return BadRequest("The Excel file must be 10 MB or smaller.");
+        if (!string.Equals(Path.GetExtension(file.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest("Only .xlsx files are supported.");
 
         List<ParsedStudentRow> rows;
         var warnings = new List<string>();
@@ -186,9 +192,10 @@ public class StudentsController : ControllerBase
             {
                 rows = _excelParser.Parse(stream, out warnings);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return BadRequest($"Could not read the Excel file: {ex.Message}");
+                _logger.LogWarning(ex, "Student Excel import failed for uploaded file {FileName}.", Path.GetFileName(file.FileName));
+                return BadRequest("Could not read the uploaded Excel file. Check that it is a valid .xlsx workbook.");
             }
         }
 
