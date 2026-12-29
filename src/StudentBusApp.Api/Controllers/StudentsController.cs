@@ -113,6 +113,7 @@ public class StudentsController : ControllerBase
     // Raw QR code as a PNG image, generated from the student's current
     // QrToken. Re-issuing the token (reissue-qr) invalidates any
     // previously printed/downloaded image for this student.
+    [Authorize(Roles = "Admin")]
     [HttpGet("{id:int}/qr-image")]
     public async Task<IActionResult> GetQrImage(int id)
     {
@@ -125,6 +126,7 @@ public class StudentsController : ControllerBase
 
     // Printable "Student Bus ID" page: name, student code, and the QR
     // image embedded inline (no separate image request needed to print).
+    [Authorize(Roles = "Admin")]
     [HttpGet("{id:int}/id-card")]
     public async Task<IActionResult> GetIdCard(int id)
     {
@@ -171,6 +173,7 @@ public class StudentsController : ControllerBase
     // FullName+Class already exists (active) so the same file can be
     // re-uploaded safely without creating duplicates.
     [Authorize(Roles = "Admin")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<ImportSummary>> Import([FromForm] string grade, IFormFile file)
