@@ -1,5 +1,6 @@
 bin/
 obj/
-*.bak
+*.bak*
 *.sh
 *.txt
+.env
