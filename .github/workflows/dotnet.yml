@@ -1,0 +1,34 @@
+name: .NET API CI
+
+on:
+  push:
+    branches:
+      - master
+      - "review/**"
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore src/StudentBusApp.Api/StudentBusApp.Api.csproj
+
+      - name: Build
+        run: dotnet build src/StudentBusApp.Api/StudentBusApp.Api.csproj --configuration Release --no-restore
+
+      - name: Run available tests
+        run: dotnet test src/StudentBusApp.Api/StudentBusApp.Api.csproj --configuration Release --no-build --verbosity normal
