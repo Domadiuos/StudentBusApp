@@ -177,7 +177,7 @@ Admin` means either authenticated role is accepted.
 | Module | Important endpoints | Access |
 | --- | --- | --- |
 | Supervisors / sessions | `POST /api/supervisors/login`, `POST /api/supervisors/logout`, `GET /api/supervisors`, `POST /api/supervisors`, `PATCH /api/supervisors/{id}`, `PATCH /api/supervisors/{id}/deactivate`, `PATCH /api/supervisors/{id}/password` | Login is anonymous; listing and logout require authentication; create/update/deactivate and get by ID require Admin; password change is self-service or Admin |
-| Students | `GET /api/students?activeOnly=false`, `GET /api/students/{id}`, `POST /api/students`, `POST /api/students/import`, `PUT /api/students/{id}/deactivate`, `POST /api/students/{id}/reissue-qr`, `GET /api/students/{id}/qr-image`, `GET /api/students/{id}/id-card` | Reads require authentication; create/import/deactivate/reissue require Admin |
+| Students | `GET /api/students?activeOnly=false`, `GET /api/students/{id}`, `POST /api/students`, `POST /api/students/import`, `PUT /api/students/{id}/deactivate`, `POST /api/students/{id}/reissue-qr`, `GET /api/students/{id}/qr-image`, `GET /api/students/{id}/id-card` | Student reads require authentication; create/import/deactivate/reissue and QR image/ID-card access require Admin |
 | Routes | `GET /api/routes`, `GET /api/routes/{id}`, `POST /api/routes`, `PUT /api/routes/{id}`, `PUT /api/routes/{id}/activate`, `PUT /api/routes/{id}/deactivate` | Reads require authentication; writes require Admin |
 | Buses | `GET /api/buses`, `GET /api/buses/{id}`, `POST /api/buses`, `PUT /api/buses/{id}`, `PUT /api/buses/{id}/status` | Reads require authentication; writes require Admin |
 | Drivers | `GET /api/drivers`, `POST /api/drivers`, `PUT /api/drivers/{id}/deactivate` | Reads require authentication; writes require Admin |
@@ -282,7 +282,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The API applies pending EF Core migrations when it starts.
+The API applies pending EF Core migrations when it starts. The PostgreSQL port is bound to `127.0.0.1` only, so it is not exposed on public network interfaces by this local Compose file.
 
 | Service | Local address | Container port |
 | --- | --- | --- |
@@ -326,7 +326,7 @@ this example is `http://localhost:5000`.
 `docker-compose.prod.yml` runs the API in Production behind Caddy. It does not
 publish PostgreSQL or the API port to the host; Caddy publishes ports 80 and
 443 and proxies to the API on container port 8080. This configuration also
-requires `POSTGRES_PASSWORD` and `DOMAIN` in the root `.env` file. Point the
+requires `POSTGRES_PASSWORD` and `DOMAIN` in the root `.env` file. Caddy uses a fixed address on a dedicated Compose subnet, and the API trusts forwarded headers only from that Caddy address. Point the
 domain to the host and satisfy Caddy's certificate requirements before using
 it. This describes the checked-in configuration, not a deployment status or
 a production-readiness guarantee.
