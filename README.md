@@ -155,6 +155,8 @@ display/management but is not used to enforce boarding capacity.
 - Passwords are stored as salted PBKDF2-SHA256 hashes. QR tokens are random
   opaque values; student details are not embedded in the QR code.
 - Login attempts are rate-limited to five attempts per minute per client IP.
+- Forwarded client IP/protocol headers are trusted only from explicitly configured proxy IPs (`ForwardedHeaders:KnownProxies`); do not configure this unless the API is behind a known reverse proxy.
+- Password-hash verification rejects malformed stored hash values without allowing parse errors to escape the authentication flow.
 - Read endpoints generally require an authenticated session. Mutations are
   generally restricted to the `Admin` role; the endpoint table below notes
   important exceptions.
