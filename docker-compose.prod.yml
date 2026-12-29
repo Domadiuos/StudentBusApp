@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: studentbus
       POSTGRES_USER: studentbus
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment or .env file}
     volumes:
       - studentbus_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -13,6 +13,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - studentbus_net
 
   api:
     build:
@@ -23,9 +25,12 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: "Host=db;Port=5432;Database=studentbus;Username=studentbus;Password=${POSTGRES_PASSWORD}"
+      ForwardedHeaders__KnownProxies__0: 172.30.245.2
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=studentbus;Username=studentbus;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment or .env file}"
     expose:
       - "8080"
+    networks:
+      - studentbus_net
 
   caddy:
     image: caddy:2
@@ -36,11 +41,20 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      DOMAIN: ${DOMAIN}
+      DOMAIN: ${DOMAIN:?Set DOMAIN in the environment or .env file}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
+    networks:
+      studentbus_net:
+        ipv4_address: 172.30.245.2
 
 volumes:
   studentbus_pg_data:
   caddy_data:
+
+networks:
+  studentbus_net:
+    ipam:
+      config:
+        - subnet: 172.30.245.0/24
