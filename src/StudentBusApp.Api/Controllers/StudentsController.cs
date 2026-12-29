@@ -18,13 +18,15 @@ public class StudentsController : ControllerBase
     private readonly IQrTokenService _qr;
     private readonly IQrImageService _qrImage;
     private readonly IStudentExcelParser _excelParser;
+    private readonly ILogger<StudentsController> _logger;
 
-    public StudentsController(AppDbContext db, IQrTokenService qr, IQrImageService qrImage, IStudentExcelParser excelParser)
+    public StudentsController(AppDbContext db, IQrTokenService qr, IQrImageService qrImage, IStudentExcelParser excelParser, ILogger<StudentsController> logger)
     {
         _db = db;
         _qr = qr;
         _qrImage = qrImage;
         _excelParser = excelParser;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -111,6 +113,7 @@ public class StudentsController : ControllerBase
     // Raw QR code as a PNG image, generated from the student's current
     // QrToken. Re-issuing the token (reissue-qr) invalidates any
     // previously printed/downloaded image for this student.
+    [Authorize(Roles = "Admin")]
     [HttpGet("{id:int}/qr-image")]
     public async Task<IActionResult> GetQrImage(int id)
     {
@@ -123,6 +126,7 @@ public class StudentsController : ControllerBase
 
     // Printable "Student Bus ID" page: name, student code, and the QR
     // image embedded inline (no separate image request needed to print).
+    [Authorize(Roles = "Admin")]
     [HttpGet("{id:int}/id-card")]
     public async Task<IActionResult> GetIdCard(int id)
     {
@@ -169,6 +173,7 @@ public class StudentsController : ControllerBase
     // FullName+Class already exists (active) so the same file can be
     // re-uploaded safely without creating duplicates.
     [Authorize(Roles = "Admin")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<ImportSummary>> Import([FromForm] string grade, IFormFile file)
@@ -177,6 +182,10 @@ public class StudentsController : ControllerBase
             return BadRequest("grade is required (e.g. \"الصف الأول\").");
         if (file is null || file.Length == 0)
             return BadRequest("file is required.");
+        if (file.Length > 10 * 1024 * 1024)
+            return BadRequest("The Excel file must be 10 MB or smaller.");
+        if (!string.Equals(Path.GetExtension(file.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
+            return BadRequest("Only .xlsx files are supported.");
 
         List<ParsedStudentRow> rows;
         var warnings = new List<string>();
@@ -186,9 +195,10 @@ public class StudentsController : ControllerBase
             {
                 rows = _excelParser.Parse(stream, out warnings);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return BadRequest($"Could not read the Excel file: {ex.Message}");
+                _logger.LogWarning(ex, "Student Excel import failed for uploaded file {FileName}.", Path.GetFileName(file.FileName));
+                return BadRequest("Could not read the uploaded Excel file. Check that it is a valid .xlsx workbook.");
             }
         }
 

@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   db:
     image: postgres:16-alpine
@@ -8,9 +6,9 @@ services:
     environment:
       POSTGRES_DB: studentbus
       POSTGRES_USER: studentbus
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment or .env file}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - studentbus_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -29,8 +27,8 @@ services:
       db:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Default: "Host=db;Port=5432;Database=studentbus;Username=studentbus;Password=${POSTGRES_PASSWORD}"
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=studentbus;Username=studentbus;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment or .env file}"
     ports:
       - "8080:8080"
 

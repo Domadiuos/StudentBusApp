@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -40,17 +41,30 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
-builder.Services.AddHostedService<StudentBusApp.Api.Services.StaleTripCloser>();
+builder.Services.AddHostedService<StaleTripCloser>();
 
 var app = builder.Build();
 
-var fwd = new ForwardedHeadersOptions
+var forwardedOptions = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 };
-fwd.KnownNetworks.Clear();
-fwd.KnownProxies.Clear();
-app.UseForwardedHeaders(fwd);
+
+// Keep the framework's default trusted proxy/network list. Only add explicitly
+// configured proxy IPs; never trust every sender of X-Forwarded-* headers.
+var trustedProxyIps = builder.Configuration
+    .GetSection("ForwardedHeaders:KnownProxies")
+    .Get<string[]>() ?? [];
+
+foreach (var proxyIp in trustedProxyIps)
+{
+    if (!IPAddress.TryParse(proxyIp, out var address))
+        throw new InvalidOperationException($"Invalid ForwardedHeaders:KnownProxies entry: '{proxyIp}'.");
+
+    forwardedOptions.KnownProxies.Add(address);
+}
+
+app.UseForwardedHeaders(forwardedOptions);
 
 if (app.Environment.IsDevelopment())
 {
@@ -127,7 +141,6 @@ if (args.Length > 0 && args[0] == "seed-admin")
 }
 
 app.Run();
-
 
 static string ReadPasswordMasked()
 {
