@@ -33,7 +33,7 @@ public class PasswordHasher : IPasswordHasher
         var parts = storedHash.Split('.');
         if (parts.Length != 3 ||
             !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var iterations) ||
-            iterations < 1)
+            iterations < 100_000 || iterations > 2_000_000)
             return false;
 
         try
